@@ -12,6 +12,51 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+## 1.0.65
+
+1st December, 2026
+
+Merges upstream 1.0.53 (PRs #1395, #1394, #1386; issues #1378, #1380) and Commonlib 0.8.1.
+
+### Known issue
+
+- Files from outside the Vault can enter synchronisation ([#1390](https://github.com/vrtmrz/obsidian-livesync/issues/1390))
+    - When a file from outside the Vault is edited in Obsidian, LiveSync can save its contents as a `file:` record in the local database.
+    - **Workaround.** On each device, open **Selector** → **Normal Files** → **Non-Synchronising files**, add `^[Ff][Ii][Ll][Ee]:` as a separate pattern, and select **Apply**.
+    - This excludes matching paths from new local database writes and normal Vault reflection on that device. Existing records remain in the database and may still be uploaded during later synchronisation.
+
+### Fixed
+
+- After a conflict caused by a case-only rename, the dialogue lets you choose which filename to keep. (Upstream #1378, #1395)
+    - Each revision shows its recorded spelling, and choosing one keeps its filename and content together.
+    - When two text versions in the same folder differ, **Concat both as…** chooses the filename for the combined text.
+    - If the chosen filename now points to a different file, both versions stay available for review. Automatic merges and **Concat both** keep the combined text in the original file when an earlier spelling now points elsewhere.
+
+- **Use Local** and the other device's button in Customisation Sync save the selected version, including an empty CSS snippet; **Cancel** leaves the file as it was. (Upstream #1394)
+
+- Applying a theme or plug-in file set from one device keeps that device's files together, such as a plug-in's script and manifest. Binary files keep their original bytes, and files found only on the receiving device stay in place. (Upstream #1394)
+
+- `deploy-server.sh` continues when a Fly.io region is specified before running it. (Upstream #1386)
+
+### Improved
+
+- Bursts of local file changes produce fewer repeated writes: pending storage events are kept in ordered, persistent buffers that survive a restart, and a group that cannot be queued is reported while later changes still synchronise. (Upstream #1380, #1395, Commonlib 0.8.1)
+    - Once file activity settles, restart Obsidian for its usual Vault scan, or run **Scan storage and database again** with advanced features enabled. If a rename was missed, check both filenames after scanning; the old name may reappear if its deletion could not be established.
+
+- Applying a new **Database suffix** restarts Obsidian before LiveSync opens the selected local database. (Upstream #1395)
+
+### CLI
+
+- Resolve a conflict between a deletion and an edit: `info` marks the deletion, and `resolve` accepts either revision. (Upstream #1395)
+
+### Miscellaneous
+
+- Updated Commonlib to 0.8.1 (upstream 0.8.0 and 0.8.1). It adds filename-case conflict detection, ordered persistent storage-event buffers, and customisation set application support. No setting changes outside the new database suffix behaviour are required.
+
+### Acknowledgements
+
+- Thank you, @caioniehues, for the Fly.io deployment fix.
+
 ## 1.0.64
 
 23rd November, 2026
