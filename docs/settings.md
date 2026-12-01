@@ -190,7 +190,7 @@ When enabled on this device, the workspace temporarily blocks interaction after 
 
 Both SyncGuard preferences are stored locally for this device, Vault, and [Database suffix](#database-suffix), separately from the main plug-in settings. They are not transferred through Setup URIs. Existing values saved by earlier test builds are migrated to device-local storage when the plug-in starts.
 
-After changing the Database suffix, restart Obsidian, then check both SyncGuard preferences before relying on the overlay. Until Obsidian restarts, the settings screen can still show the previous suffix's values.
+Applying a Database suffix change restarts Obsidian. After restart, check both SyncGuard preferences for the selected suffix before relying on the overlay.
 
 The threshold avoids interruption for ordinary small transfers. However, the number of changes cannot be known before they arrive: some notes may be updated before the guard activates. The guard is a user-interface aid, not an atomic Vault snapshot or a restriction on other plug-ins and external tools. It does not apply to other remote types or to ordinary live changes after the initial catch-up.
 
@@ -740,6 +740,8 @@ Conflict resolution preserves unknown local content and automatically merges onl
 Setting key: resolveConflictsByNewerFile
 Testing only. Resolve file conflicts by selecting the copy with the newer modification time. This can overwrite modified files and cannot establish which revision reflects the user's intent.
 
+A conflict between two filename spellings requires a choice in the dialogue, even when their contents match.
+
 #### Delay conflict resolution of inactive files
 
 Setting key: checkConflictOnlyOnOpen
@@ -832,6 +834,10 @@ When a saved setting changes whether a normal file can be reflected, LiveSync re
 ## 6. Customisation sync (Advanced)
 
 Customisation Sync is a supported, advanced opt-in feature. Its current per-file implementation is covered by a two-Vault real-Obsidian workflow for snippets, configuration files, and plug-in files. Hidden File Sync is a separate feature with different setup, selection, and conflict behaviour; do not use both features to manage the same files.
+
+For safety, individual file comparison is disabled within a theme, a plug-in's main files, and its other files. Picking `main.js` on its own could leave the plug-in with a `manifest.json` from a different version. CSS snippets, individual JSON configuration files, and a plug-in's `data.json` can still be compared separately.
+
+To apply a set, select the source device and choose **✓** on its row. Customisation Sync writes each file saved in that set to the local Vault. While a set is being applied, further requests for the same set are skipped. Files found only on the receiving device, such as a plug-in's `styles.css`, stay in place.
 
 When both Customisation Sync and Hidden File Sync are enabled, **Selective** (including the default state for items without an explicit mode) and **Flagged Selective** stay under Customisation Sync and are not automatically modified by Hidden File Sync, while **Ignore** excludes the item from both features. Disabling Customisation Sync pauses those saved modes and returns matching hidden files to Hidden File Sync's own selectors.
 
@@ -1204,9 +1210,8 @@ Do not use internal API
 #### Database suffix
 
 Setting key: additionalSuffixOfDatabaseName
-LiveSync could not handle multiple vaults which have same name without different prefix, This should be automatically configured.
 
-After changing this value, restart Obsidian and check the [SyncGuard preferences](#protect-the-workspace-during-a-large-catch-up-opt-in) for the selected suffix.
+LiveSync normally chooses the suffix automatically so that Vaults with the same name can use separate local databases. To change it manually, select **Configure**, enter the new suffix, and select **Apply and restart**. After restart, check the [SyncGuard preferences](#protect-the-workspace-during-a-large-catch-up-opt-in) for the selected suffix.
 
 #### The Hash algorithm for chunk IDs (compatibility)
 

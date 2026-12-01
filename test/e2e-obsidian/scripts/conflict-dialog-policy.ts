@@ -1,8 +1,21 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DoctorRegulation } from "@vrtmrz/livesync-commonlib/compat/common/configForDoc";
 import { discoverObsidianCli, requireObsidianBinary } from "../runner/environment.ts";
 import { evalObsidianJson } from "../runner/cli.ts";
+import {
+    baseContent,
+    conflictDialogue,
+    conflictDialogPath,
+    createAndOpenBaseFile,
+    createManualConflict,
+    readConflictFixture,
+    uiTimeoutMs,
+    waitForConflictChecks,
+    waitForConflictCount,
+    type ConflictFixture,
+} from "./conflict-dialog-fixture.ts";
+import { verifyFilenameCaseSelection } from "./conflict-filename-case-selection.ts";
 import {
     createE2eObsidianDeviceLocalState,
     waitForLiveSyncCoreReady,
@@ -10,10 +23,10 @@ import {
 } from "../runner/liveSyncWorkflow.ts";
 import { startObsidianLiveSyncSession, type ObsidianLiveSyncSession } from "../runner/session.ts";
 import { captureObsidianElement, captureObsidianPage, withObsidianPage } from "../runner/ui.ts";
+import { setObsidianMobileTestMode } from "../runner/mobileUi.ts";
 import { createTemporaryVault } from "../runner/vault.ts";
 
-const path = "conflict-dialog-policy.md";
-const baseContent = "Conflict dialogue policy\n\nShared base.\n";
+const path = conflictDialogPath;
 const leftContent = "Conflict dialogue policy\n\nChanged on the left.\n";
 const rightContent = "Conflict dialogue policy\n\nChanged on the right.\n";
 const thirdContent = "Conflict dialogue policy\n\nChanged on the third branch.\n";
@@ -23,13 +36,6 @@ const waitingPath = "conflict-dialog-waiting.md";
 const externallyResolvedWaitingPath = "conflict-dialog-resolved-while-waiting.md";
 const unloadActivePath = "conflict-dialog-unload-active.md";
 const unloadWaitingPath = "conflict-dialog-unload-waiting.md";
-const uiTimeoutMs = Number(process.env.E2E_OBSIDIAN_CONFLICT_DIALOG_TIMEOUT_MS ?? 10000);
-
-type ConflictFixture = {
-    currentRev: string;
-    currentParentRev?: string;
-    conflicts: string[];
-};
 
 type ObservedConflictService = {
     ensureAllProcessed(): Promise<boolean>;
@@ -71,7 +77,7 @@ async function recordConflictDiagnostics(port: number, label: string) {
         async (page) =>
             await page.evaluate(() => {
                 const host = globalThis as ObsidianTestGlobal;
-                const plugin = host.app?.plugins?.plugins?.["livesync-efficient"];
+                const plugin = host.app?.plugins?.plugins?.["obsidian-livesync"];
                 const conflict = host.__livesyncObservedConflict ?? plugin?.core?.services?.conflict;
                 return {
                     pluginLoaded: plugin !== undefined,
@@ -98,106 +104,6 @@ async function recordConflictDiagnostics(port: number, label: string) {
     return state;
 }
 
-async function createAndOpenBaseFile(cliBinary: string, env: NodeJS.ProcessEnv, targetPath = path): Promise<void> {
-    await evalObsidianJson<unknown>(
-        cliBinary,
-        [
-            "(async()=>{",
-            `const path=${JSON.stringify(targetPath)};`,
-            `const content=${JSON.stringify(baseContent)};`,
-            "let file=app.vault.getAbstractFileByPath(path);",
-            "if(!file) file=await app.vault.create(path,content);",
-            "await app.workspace.getLeaf(false).openFile(file);",
-            "return JSON.stringify({ok:true});",
-            "})()",
-        ].join(""),
-        env
-    );
-}
-
-async function createManualConflict(
-    cliBinary: string,
-    env: NodeJS.ProcessEnv,
-    baseRev: string,
-    contents: readonly string[],
-    targetPath = path
-): Promise<ConflictFixture> {
-    return await evalObsidianJson<ConflictFixture>(
-        cliBinary,
-        [
-            "(async()=>{",
-            `const path=${JSON.stringify(targetPath)};`,
-            `const baseRev=${JSON.stringify(baseRev)};`,
-            `const contents=${JSON.stringify(contents)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
-            "const id=await core.services.path.path2id(path);",
-            "for(const [index,content] of contents.entries()){",
-            "  const blob=new Blob([content],{type:'text/plain'});",
-            "  const now=Date.now()+index;",
-            "  const result=await core.localDatabase.putDBEntry({",
-            "    _id:id,path,data:blob,ctime:now,mtime:now,",
-            "    size:(await blob.arrayBuffer()).byteLength,children:[],",
-            "    datatype:'plain',type:'plain',eden:{},",
-            "  },false,baseRev);",
-            "  if(!result?.ok) throw new Error(`Could not create conflict branch: ${path}`);",
-            "}",
-            "const meta=await core.localDatabase.getDBEntryMeta(path,{conflicts:true},true);",
-            "if(!meta?._rev||!meta._conflicts?.length){",
-            "  throw new Error(`Conflict fixture did not produce multiple live leaves: ${path}`);",
-            "}",
-            "return JSON.stringify({currentRev:meta._rev,conflicts:meta._conflicts});",
-            "})()",
-        ].join(""),
-        env
-    );
-}
-
-async function readConflictFixture(
-    cliBinary: string,
-    env: NodeJS.ProcessEnv,
-    targetPath = path
-): Promise<ConflictFixture> {
-    return await evalObsidianJson<ConflictFixture>(
-        cliBinary,
-        [
-            "(async()=>{",
-            `const path=${JSON.stringify(targetPath)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
-            "const meta=await core.localDatabase.getDBEntryMeta(path,{conflicts:true,revs:true},true);",
-            "if(!meta?._rev){",
-            "  throw new Error(`Could not read the conflict fixture: ${path}`);",
-            "}",
-            "const revisions=meta._revisions;",
-            "const currentParentRev=revisions?.ids?.length>1",
-            "  ? `${revisions.start-1}-${revisions.ids[1]}`",
-            "  : undefined;",
-            "return JSON.stringify({currentRev:meta._rev,currentParentRev,conflicts:meta._conflicts??[]});",
-            "})()",
-        ].join(""),
-        env
-    );
-}
-
-async function waitForConflictCount(
-    cliBinary: string,
-    env: NodeJS.ProcessEnv,
-    expectedConflictCount: number,
-    targetPath = path
-): Promise<ConflictFixture> {
-    const deadline = Date.now() + uiTimeoutMs;
-    let fixture = await readConflictFixture(cliBinary, env, targetPath);
-    while (fixture.conflicts.length !== expectedConflictCount && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        fixture = await readConflictFixture(cliBinary, env, targetPath);
-    }
-    if (fixture.conflicts.length !== expectedConflictCount) {
-        throw new Error(
-            `Expected ${expectedConflictCount + 1} live version(s), but found ${fixture.conflicts.length + 1}: ${JSON.stringify(fixture)}`
-        );
-    }
-    return fixture;
-}
-
 async function requestConflictCheck(
     cliBinary: string,
     env: NodeJS.ProcessEnv,
@@ -210,25 +116,11 @@ async function requestConflictCheck(
             "(async()=>{",
             `const path=${JSON.stringify(targetPath)};`,
             `const waitForCompletion=${JSON.stringify(waitForCompletion)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
+            "const core=app.plugins.plugins['obsidian-livesync'].core;",
             "await core.services.conflict.queueCheckFor(path);",
             "if(waitForCompletion){",
             "  await core.services.conflict.ensureAllProcessed();",
             "}",
-            "return JSON.stringify({ok:true});",
-            "})()",
-        ].join(""),
-        env
-    );
-}
-
-async function waitForConflictChecks(cliBinary: string, env: NodeJS.ProcessEnv): Promise<void> {
-    await evalObsidianJson<unknown>(
-        cliBinary,
-        [
-            "(async()=>{",
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
-            "await core.services.conflict.ensureAllProcessed();",
             "return JSON.stringify({ok:true});",
             "})()",
         ].join(""),
@@ -250,7 +142,7 @@ async function applyReplicatedConflictResolution(
             `const path=${JSON.stringify(targetPath)};`,
             `const revisionToDelete=${JSON.stringify(revisionToDelete)};`,
             `const expectedConflictCount=${JSON.stringify(expectedConflictCount)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
+            "const core=app.plugins.plugins['obsidian-livesync'].core;",
             "if(!(await core.fileHandler.deleteRevisionFromDB(path,revisionToDelete))){",
             "  throw new Error(`Could not apply the replicated conflict resolution: ${path} ${revisionToDelete}`);",
             "}",
@@ -273,38 +165,6 @@ async function applyReplicatedConflictResolution(
     );
 }
 
-type ConflictPage = Parameters<Parameters<typeof withObsidianPage>[1]>[0];
-
-const liveStatusSelector = ".livesync-bubble .lsb-live-status";
-
-function conflictDialogue(page: ConflictPage, targetPath?: string) {
-    const dialogues = page.locator(".modal-container").filter({
-        has: page.locator(".modal-title").filter({ hasText: "Conflicting changes" }),
-    });
-    return targetPath === undefined ? dialogues : dialogues.filter({ hasText: targetPath });
-}
-
-/** The card is collapsed until its orb is clicked; DOM clicks also work beneath the dialogue modal. */
-async function openStatusBubble(page: ConflictPage): Promise<void> {
-    await page.locator(".livesync-bubble").waitFor({ state: "attached", timeout: uiTimeoutMs });
-    await page.evaluate(() => {
-        const bubble = document.querySelector<HTMLElement>(".livesync-bubble");
-        if (!bubble || bubble.classList.contains("is-open")) return;
-        bubble.querySelector<HTMLElement>(".lsb-orb")?.click();
-    });
-}
-
-async function waitForStatusText(page: ConflictPage, text: string, present: boolean): Promise<void> {
-    await openStatusBubble(page);
-    await page.waitForFunction(
-        ({ selector, text, present }) => {
-            const live = document.querySelector<HTMLElement>(selector)?.textContent ?? "";
-            return live.includes(text) === present;
-        },
-        { selector: liveStatusSelector, text, present },
-        { timeout: uiTimeoutMs }
-    );
-}
 
 async function createTwoVersionConflict(
     cliBinary: string,
@@ -330,7 +190,7 @@ async function setShowMergeDialogOnlyOnActive(
         [
             "(()=>{",
             `const enabled=${JSON.stringify(enabled)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
+            "const core=app.plugins.plugins['obsidian-livesync'].core;",
             "core.settings.showMergeDialogOnlyOnActive=enabled;",
             "return JSON.stringify({ok:true});",
             "})()",
@@ -351,7 +211,7 @@ async function requestRepeatedConflictChecks(
             "(async()=>{",
             `const path=${JSON.stringify(targetPath)};`,
             `const count=${JSON.stringify(count)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
+            "const core=app.plugins.plugins['obsidian-livesync'].core;",
             "await Promise.all(Array.from({length:count},()=>core.services.conflict.queueCheckFor(path)));",
             "return JSON.stringify({ok:true});",
             "})()",
@@ -375,7 +235,7 @@ async function requestInteractiveConflictResolution(
             `const currentRev=${JSON.stringify(fixture.currentRev)};`,
             `const conflictRev=${JSON.stringify(fixture.conflicts[0])};`,
             `const trackCompletion=${JSON.stringify(trackCompletion)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
+            "const core=app.plugins.plugins['obsidian-livesync'].core;",
             "if(trackCompletion){",
             "  globalThis.__livesyncWaitingConflictCompleted=false;",
             "  globalThis.__livesyncWaitingConflictError=undefined;",
@@ -400,7 +260,7 @@ async function disableLiveSyncAndWaitForConflictChecks(port: number): Promise<vo
     await withObsidianPage(port, async (page) => {
         await page.evaluate(() => {
             const host = globalThis as ObsidianTestGlobal;
-            const conflict = host.app?.plugins?.plugins?.["livesync-efficient"]?.core?.services?.conflict;
+            const conflict = host.app?.plugins?.plugins?.["obsidian-livesync"]?.core?.services?.conflict;
             if (conflict === undefined) throw new Error("LiveSync conflict service is unavailable before unload");
             host.__livesyncObservedConflict = conflict;
             host.__livesyncConflictChecksCompleted = false;
@@ -420,7 +280,7 @@ async function disableLiveSyncAndWaitForConflictChecks(port: number): Promise<vo
         await page.evaluate(async () => {
             const plugins = (globalThis as ObsidianTestGlobal).app?.plugins;
             if (plugins === undefined) throw new Error("Obsidian plug-in manager is unavailable");
-            await plugins.disablePlugin("livesync-efficient");
+            await plugins.disablePlugin("obsidian-livesync");
         });
         await conflictDialogue(page).waitFor({ state: "hidden", timeout: uiTimeoutMs });
         await page.waitForFunction(
@@ -443,7 +303,7 @@ async function enableLiveSync(port: number): Promise<void> {
         await page.evaluate(async () => {
             const plugins = (globalThis as ObsidianTestGlobal).app?.plugins;
             if (plugins === undefined) throw new Error("Obsidian plug-in manager is unavailable");
-            await plugins.enablePlugin("livesync-efficient");
+            await plugins.enablePlugin("obsidian-livesync");
         });
     });
 }
@@ -469,7 +329,7 @@ async function recordUnloadPreservation(
         [
             "(async()=>{",
             `const fixtures=${JSON.stringify(fixtures)};`,
-            "const core=app.plugins.plugins['livesync-efficient'].core;",
+            "const core=app.plugins.plugins['obsidian-livesync'].core;",
             "const contentOf=(entry)=>entry===false?false:Array.isArray(entry.data)?entry.data.join(''):entry.data;",
             "const states=[];",
             "for(const {path,fixture} of fixtures){",
@@ -555,10 +415,13 @@ async function main(): Promise<void> {
                 syncOnStart: false,
                 disableMarkdownAutoMerge: true,
                 showMergeDialogOnlyOnActive: true,
+                showStatusOnEditor: true,
             },
             localStorageEntries: createE2eObsidianDeviceLocalState(vault.name),
         });
         await waitForLiveSyncCoreReady(cliBinary, session.cliEnv);
+        await verifyFilenameCaseSelection(cliBinary, session, vault.path);
+        await verifyFilenameCaseSelection(cliBinary, session, vault.path, "concat-winner");
         await createAndOpenBaseFile(cliBinary, session.cliEnv);
         const base = await waitForLocalDatabaseEntry(cliBinary, session.cliEnv, path);
         const fixture = await createManualConflict(cliBinary, session.cliEnv, base.rev, [
@@ -574,11 +437,12 @@ async function main(): Promise<void> {
         await withObsidianPage(session.remoteDebuggingPort, async (page) => {
             const modal = conflictDialogue(page);
             await modal.waitFor({ state: "visible", timeout: uiTimeoutMs });
-            await waitForStatusText(
-                page,
-                "This file has 3 unresolved versions. They will be reviewed one pair at a time.",
-                true
-            );
+            await page
+                .locator(".livesync-status-messagearea")
+                .filter({
+                    hasText: "This file has 3 unresolved versions. They will be reviewed one pair at a time.",
+                })
+                .waitFor({ state: "visible", timeout: uiTimeoutMs });
             await modal.getByRole("button", { name: "Concat both", exact: true }).waitFor({
                 state: "visible",
                 timeout: uiTimeoutMs,
@@ -638,17 +502,20 @@ async function main(): Promise<void> {
         await withObsidianPage(session.remoteDebuggingPort, async (page) => {
             const modal = conflictDialogue(page);
             await modal.waitFor({ state: "visible", timeout: uiTimeoutMs });
-            await waitForStatusText(page, "This file has unresolved conflicts.", true);
+            const warning = page.locator(".livesync-status-messagearea").filter({
+                hasText: "This file has unresolved conflicts.",
+            });
+            await warning.waitFor({ state: "visible", timeout: uiTimeoutMs });
             await modal.getByRole("button", { name: "Not now", exact: true }).click({ timeout: uiTimeoutMs });
             await modal.waitFor({ state: "hidden", timeout: uiTimeoutMs });
         });
         const warningScreenshot = await captureObsidianElement(
             session.remoteDebuggingPort,
             "conflict-dialog-postponed-warning.png",
-            async (page) => {
-                await openStatusBubble(page);
-                return page.locator(liveStatusSelector);
-            }
+            (page) =>
+                page.locator(".livesync-status-messagearea").filter({
+                    hasText: "This file has unresolved conflicts.",
+                })
         );
 
         await session.app.stop();
@@ -669,14 +536,20 @@ async function main(): Promise<void> {
         await withObsidianPage(restartedSession.remoteDebuggingPort, async (page) => {
             const modal = conflictDialogue(page);
             await modal.waitFor({ state: "visible", timeout: uiTimeoutMs });
-            await waitForStatusText(page, "This file has unresolved conflicts.", true);
+            await page
+                .locator(".livesync-status-messagearea")
+                .filter({ hasText: "This file has unresolved conflicts." })
+                .waitFor({ state: "visible", timeout: uiTimeoutMs });
             await applyReplicatedConflictResolution(
                 cliBinary,
                 restartedSession.cliEnv,
                 remainingAfterRestart.conflicts[0]
             );
             await modal.waitFor({ state: "hidden", timeout: uiTimeoutMs });
-            await waitForStatusText(page, "This file has unresolved conflicts.", false);
+            await page
+                .locator(".livesync-status-messagearea")
+                .filter({ hasText: "This file has unresolved conflicts." })
+                .waitFor({ state: "hidden", timeout: uiTimeoutMs });
         });
 
         // End the replicated-resolution episode before creating another
@@ -723,7 +596,7 @@ async function main(): Promise<void> {
         const laterCommandExecuted = await withObsidianPage(session.remoteDebuggingPort, async (page) => {
             return await page.evaluate(
                 (commandId) => (globalThis as ObsidianTestGlobal).app?.commands?.executeCommandById(commandId) === true,
-                "livesync-efficient:livesync-checkdoc-conflicted"
+                "obsidian-livesync:livesync-checkdoc-conflicted"
             );
         });
         if (!laterCommandExecuted) {
@@ -735,7 +608,10 @@ async function main(): Promise<void> {
             await modal.waitFor({ state: "visible", timeout: uiTimeoutMs });
             await applyReplicatedConflictResolution(cliBinary, laterActiveSession.cliEnv, laterFixture.conflicts[0]);
             await modal.waitFor({ state: "hidden", timeout: uiTimeoutMs });
-            await waitForStatusText(page, "This file has unresolved conflicts.", false);
+            await page
+                .locator(".livesync-status-messagearea")
+                .filter({ hasText: "This file has unresolved conflicts." })
+                .waitFor({ state: "hidden", timeout: uiTimeoutMs });
         });
 
         // Keep concurrent manual comparisons independent from the active-file
@@ -758,7 +634,7 @@ async function main(): Promise<void> {
             // while its dialogue waits for a response; earlier checks also count.
             await page.waitForFunction(
                 (targetPath) => {
-                    const conflict = (globalThis as ObsidianTestGlobal).app?.plugins?.plugins?.["livesync-efficient"]
+                    const conflict = (globalThis as ObsidianTestGlobal).app?.plugins?.plugins?.["obsidian-livesync"]
                         ?.core?.services?.conflict;
                     const visible = Array.from(document.querySelectorAll(".modal-container")).filter(
                         (element) =>
@@ -917,7 +793,7 @@ async function main(): Promise<void> {
                     throw new Error("A conflict dialogue remained visible after LiveSync was unloaded");
                 }
                 const pluginStillLoaded = await page.evaluate(
-                    () => (globalThis as ObsidianTestGlobal).app?.plugins?.plugins?.["livesync-efficient"] !== undefined
+                    () => (globalThis as ObsidianTestGlobal).app?.plugins?.plugins?.["obsidian-livesync"] !== undefined
                 );
                 if (pluginStillLoaded) throw new Error("LiveSync remained loaded after disablePlugin completed");
             }
@@ -954,6 +830,9 @@ async function main(): Promise<void> {
             await modal.waitFor({ state: "hidden", timeout: uiTimeoutMs });
         });
         await waitForConflictChecks(cliBinary, session.cliEnv);
+        await setObsidianMobileTestMode(session.remoteDebuggingPort, true, uiTimeoutMs);
+        await verifyFilenameCaseSelection(cliBinary, session, vault.path, "keep", true);
+        await verifyFilenameCaseSelection(cliBinary, session, vault.path, "concat-other", true);
 
         console.log(
             "Real Obsidian preserved pairwise conflict resolution and dialogue presentation; replaced only stale same-file dialogues; serialised different files; discarded externally resolved waiting requests; and reported cancellation while closing active and waiting requests across unload and reload."
