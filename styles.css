@@ -583,16 +583,13 @@ span.ls-mark-cr::after {
 }
 
 .livesync-bubble.is-starting,
-.livesync-bubble.is-syncing {
+.livesync-bubble.is-syncing,
+.livesync-bubble.is-config {
     --lsb-tone: var(--interactive-accent);
 }
 
 .livesync-bubble.is-ready {
     --lsb-tone: var(--color-green);
-}
-
-.livesync-bubble.is-config {
-    --lsb-tone: var(--color-purple);
 }
 
 .livesync-bubble.is-error {
@@ -755,9 +752,12 @@ span.ls-mark-cr::after {
     padding: 12px;
     border: 1px solid var(--background-modifier-border);
     border-radius: 14px;
-    background: var(--background-primary);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    background: linear-gradient(180deg, var(--background-primary), var(--background-secondary));
+    box-shadow:
+        0 12px 32px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
     color: var(--text-normal);
+    isolation: isolate;
     opacity: 0;
     visibility: hidden;
     transform: translateY(-6px) scale(0.97);
@@ -768,6 +768,21 @@ span.ls-mark-cr::after {
         opacity 150ms ease,
         transform 190ms cubic-bezier(0.2, 0.8, 0.2, 1),
         visibility 0s linear 190ms;
+}
+
+/* Ambient tone glow in the top-left corner, clipped by the card's own overflow. */
+.lsb-card::before {
+    content: "";
+    position: absolute;
+    top: -96px;
+    left: -120px;
+    width: 320px;
+    height: 190px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--lsb-tone), transparent);
+    opacity: 0.14;
+    z-index: -1;
+    pointer-events: none;
 }
 
 .livesync-bubble.is-open .lsb-card {
@@ -791,6 +806,15 @@ span.ls-mark-cr::after {
     height: 7px;
     border-radius: 50%;
     background: var(--lsb-tone);
+    box-shadow: 0 0 6px var(--lsb-tone);
+}
+
+/* Hollow, so a failure does not rely on colour alone. */
+.livesync-bubble.is-error .lsb-state-dot {
+    background: transparent;
+    box-shadow:
+        inset 0 0 0 1.5px var(--lsb-tone),
+        0 0 6px var(--lsb-tone);
 }
 
 .lsb-brand {
@@ -850,9 +874,9 @@ span.ls-mark-cr::after {
 }
 
 .lsb-bar {
+    position: relative;
     height: 4px;
     margin-top: 9px;
-    overflow: hidden;
     border-radius: 2px;
     background: var(--background-modifier-border);
 }
@@ -867,78 +891,88 @@ span.ls-mark-cr::after {
     width: 100%;
     height: 100%;
     border-radius: inherit;
-    background: var(--lsb-tone);
+    background-color: var(--lsb-tone);
+    background-image: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.22));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.35),
+        0 0 6px var(--lsb-tone);
     transform: scaleX(var(--lsb-progress-scale, 0));
     transform-origin: left center;
     transition: transform 320ms ease;
 }
 
-.lsb-categories {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 10px;
-    row-gap: 4px;
+/* The progress label sits under the bar; the view sets the tick offsets inline. */
+.lsb-bar + .lsb-detail {
+    margin-top: 6px;
+}
+
+.lsb-bar-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 1px;
+    background: var(--background-primary);
+    pointer-events: none;
+}
+
+.lsb-bar-tick[hidden] {
+    display: none;
+}
+
+.lsb-banner {
+    position: relative;
+    isolation: isolate;
     margin-top: 10px;
-    padding-top: 9px;
-    border-top: 1px solid var(--background-modifier-border);
+    padding: 7px 10px 7px 13px;
+    border-radius: 6px;
+    background-color: var(--background-secondary);
+    color: var(--text-normal);
+    font-size: var(--font-ui-smaller);
+    font-weight: var(--font-medium);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
-.lsb-category {
-    display: grid;
-    grid-template-columns: 8px minmax(0, 1fr);
-    align-items: center;
-    gap: 6px;
-    min-height: 16px;
+.lsb-banner[hidden] {
+    display: none;
 }
 
-.lsb-category.is-ok {
-    --lsb-category-tone: var(--color-green);
+/* Yellow wash fading to 3 %; opacity and a mask, because a token cannot take an alpha stop. */
+.lsb-banner::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--color-yellow);
+    opacity: 0.16;
+    -webkit-mask-image: linear-gradient(to right, black, rgba(0, 0, 0, 0.19));
+    mask-image: linear-gradient(to right, black, rgba(0, 0, 0, 0.19));
+    pointer-events: none;
 }
 
-.lsb-category.is-warn {
-    --lsb-category-tone: var(--color-yellow);
+.lsb-banner::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--color-yellow);
 }
 
-.lsb-category.is-error {
-    --lsb-category-tone: var(--color-red);
-}
-
-.lsb-category-dot {
-    justify-self: center;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--lsb-category-tone, var(--text-faint));
-    opacity: 0.5;
-}
-
-.lsb-category.is-warn .lsb-category-dot {
-    opacity: 1;
-}
-
-/* Hollow, so a failure does not rely on colour alone. */
-.lsb-category.is-error .lsb-category-dot {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--lsb-category-tone);
-    opacity: 1;
-}
-
-.lsb-category-label {
-    overflow: hidden;
+.lsb-backlog {
+    margin-top: 6px;
     color: var(--text-muted);
     font-size: var(--font-ui-smaller);
-    line-height: 1.35;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
 }
 
-.lsb-category.is-warn .lsb-category-label {
-    color: var(--text-normal);
-}
-
-.lsb-category.is-error .lsb-category-label {
-    color: var(--text-normal);
-    font-weight: var(--font-medium);
+.lsb-backlog[hidden] {
+    display: none;
 }
 
 /* Secondary surface: collapsed by default so the card stays a summary, not a console. */
@@ -1053,8 +1087,9 @@ span.ls-mark-cr::after {
     padding: 4px 8px;
     border: 1px solid var(--background-modifier-border);
     border-radius: 8px;
-    background: var(--background-secondary);
-    box-shadow: none;
+    background-color: var(--background-secondary);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.03));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
     color: var(--text-normal);
     font-size: var(--font-ui-smaller);
     font-weight: var(--font-medium);
@@ -1073,7 +1108,8 @@ span.ls-mark-cr::after {
 
 .lsb-action.is-primary {
     border-color: var(--interactive-accent);
-    background: var(--interactive-accent);
+    background: linear-gradient(180deg, var(--interactive-accent-hover), var(--interactive-accent));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
     color: var(--text-on-accent);
 }
 

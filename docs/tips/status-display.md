@@ -1,6 +1,6 @@
 # Synchronisation status
 
-LiveSync reports synchronisation status in the status bubble above the active note. The bubble shows a headline, a progress bar, category rows, and the raw live status block. The following sections explain the indicators it reports.
+LiveSync reports synchronisation status in the status card above the active note. The card shows the current state, a progress bar when work is under way, any warning or backlog, and a collapsible record of recent activity. The following sections explain the indicators it reports.
 
 ## Status indicators
 
@@ -56,27 +56,20 @@ When CouchDB change history is being compared, directional counts can appear bef
 
 Each directional count has its own display timer. A positive count remains visible for three seconds after its last change, then clears; a count which reaches zero clears immediately. A change in one direction does not extend the other direction's timer. The ⏩ status icon follows comparison activity independently of these timers.
 
-## Category rows
+## Status card contents
 
-The expanded card keeps six category rows current while it is open, each with a coloured dot:
+The state line shows the current state as a headline, followed by a single line of detail. The headline names the state, for example 'Starting LiveSync', 'Preparing sync', 'Sending changes', 'Receiving changes', 'Catching up with the remote', 'Synchronising', 'Synchronising settings', 'Ready', 'Sync paused', 'Offline', or 'Sync error'.
 
-| Category | Reports |
-| --- | --- |
-| Initialisation | LiveSync has finished starting up. |
-| Replication | The current replication run: completed, running, or errored. |
-| Sync | The same overall state as the orb. |
-| Config sync | A customisation sweep is in progress. |
-| Storage | The storage, database, and chunk queues are empty. |
-| Warnings | There is no unresolved file or network warning. |
+The detail line is either a sentence, such as 'Watching for changes.' or 'No connection to the remote database.', or the progress block described below. It never shows both. Before a start-up run begins, the detail line reads 'Initialising the plug-in and database…'.
 
--   **Green** — ready or idle.
--   **Yellow** — active, starting, or a backlog still draining.
--   **Red** — an error, or a warning that needs attention.
-
-Below the rows, the raw live log shows the current status text followed by the newest eight log lines, newest first, and scrolls within the card.
+-   **Progress block** — While a start-up run is active, or while synchronisation is transferring changes, the card shows the progress label and a bar. During start-up, the label names the running stage and the overall percentage, for example 'Syncing customisations · 38%'. While synchronising, it shows the directional counts, for example '↓ 420/1,000 · ↑ 50/200', or 'Connecting to the remote database…' until counts are available. The bar tracks the smaller available directional fraction.
+-   **Start-up ticks** — During start-up, the bar carries tick marks at 5 %, 15 %, and 90 %, which mark the boundaries between the start-up stages.
+-   **Warning banner** — A yellow banner appears below the state line while a warning is present, and shows the warning text.
+-   **Backlog line** — When queues still hold items, a 'Backlog' line lists them with their counts, for example 'Backlog · 📥 3 📄 2'. The line uses the same indicators as the 'Status indicators' list above.
+-   **Recent activity** — Below the actions, a collapsible 'Recent activity' section shows the current status text followed by the newest eight log lines, newest first, and scrolls within the card.
 
 ## Customising the bubble
 
-The bubble and its category rows are styled in `styles.css`. Older releases also drew individual `livesync-stat-*` spans in an editor overlay and in the Obsidian status bar; both are gone, so CSS snippets which targeted those classes no longer match anything. The bubble shows the category rows together with the raw live status block.
+The bubble and its elements are styled in `styles.css`. Snippets can target `lsb-bar` and `lsb-bar-fill` for the progress bar, `lsb-bar-tick` for the start-up tick marks, `lsb-banner` for the warning banner, and `lsb-backlog` for the backlog line. Older releases also drew individual `livesync-stat-*` spans in an editor overlay and in the Obsidian status bar; both are gone, so CSS snippets which targeted those classes no longer match anything.
 
 See the [documentation index](../README.md) for setup and troubleshooting guides.

@@ -49,7 +49,7 @@ export const STARTUP_PHASE_LABELS: Readonly<Record<StartupPhase, string>> = {
  * sync are independent `onDatabaseInitialised` handlers, so they share a stage: starting one must
  * not report the other as finished.
  */
-const STARTUP_STAGES: readonly (readonly StartupPhase[])[] = [
+export const STARTUP_STAGES: readonly (readonly StartupPhase[])[] = [
     ["database"],
     ["scan"],
     ["customisations", "hidden-files"],

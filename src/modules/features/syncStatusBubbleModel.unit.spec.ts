@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { StartupProgress } from "@/common/startupProgress";
+import { STARTUP_PHASE_LABELS, type StartupPhase, type StartupProgress } from "@/common/startupProgress";
 
 import {
-    deriveSyncBubbleCategories,
     deriveSyncBubbleState,
-    type SyncBubbleCategoryTone,
+    STARTUP_STAGE_TICKS,
     type SyncBubbleSnapshot,
+    type SyncBubbleTone,
 } from "./syncStatusBubbleModel.ts";
 
 const IDLE_STARTUP: StartupProgress = {
@@ -31,10 +31,6 @@ function snapshot(overrides: Partial<SyncBubbleSnapshot> = {}): SyncBubbleSnapsh
     };
 }
 
-function categoryTones(input: SyncBubbleSnapshot): Record<string, SyncBubbleCategoryTone> {
-    return Object.fromEntries(deriveSyncBubbleCategories(input).map((category) => [category.key, category.tone]));
-}
-
 describe("deriveSyncBubbleState", () => {
     it("reports initialisation while the app is not ready", () => {
         const state = deriveSyncBubbleState(snapshot({ ready: false }));
@@ -43,6 +39,7 @@ describe("deriveSyncBubbleState", () => {
         expect(state.busy).toBe(true);
         expect(state.headline).toBe("Starting LiveSync");
         expect(state.progress).toBeUndefined();
+        expect(state.sentence).toBe("Initialising the plug-in and database…");
     });
 
     it("reports an error and keeps the latest status text", () => {
@@ -51,15 +48,24 @@ describe("deriveSyncBubbleState", () => {
         );
 
         expect(state.tone).toBe("error");
-        expect(state.detail).toBe("Failed to connect to the remote database");
+        expect(state.sentence).toBe("Failed to connect to the remote database");
         expect(state.icon).toBe("alert-triangle");
+        expect(state.progress).toBeUndefined();
+    });
+
+    it("falls back to the generic error sentence", () => {
+        const state = deriveSyncBubbleState(snapshot({ syncStatus: "ERRORED", statusText: "   " }));
+
+        expect(state.sentence).toBe("The last sync failed. Open the log for details.");
     });
 
     it("reports paused replication", () => {
-        const state = deriveSyncBubbleState(snapshot({ syncStatus: "PAUSED" }));
+        const state = deriveSyncBubbleState(snapshot({ syncStatus: "PAUSED", statusText: "Older status text" }));
 
         expect(state.tone).toBe("paused");
         expect(state.headline).toBe("Sync paused");
+        expect(state.progress).toBeUndefined();
+        expect(state.sentence).toBe("Replication is paused and resumes automatically.");
     });
 
     it("reports an active customization sync", () => {
@@ -68,6 +74,7 @@ describe("deriveSyncBubbleState", () => {
         expect(state.tone).toBe("config");
         expect(state.headline).toBe("Synchronising settings");
         expect(state.busy).toBe(true);
+        expect(state.sentence).toBe("Checking settings, themes, and plug-ins.");
     });
 
     it("reports replication progress from both directions", () => {
@@ -84,10 +91,10 @@ describe("deriveSyncBubbleState", () => {
 
         expect(state.tone).toBe("syncing");
         expect(state.headline).toBe("Synchronising");
-        expect(state.detail).toContain("↓ 420/1,000");
-        expect(state.detail).toContain("↑ 1,000/2,000");
-        expect(state.detail).toContain("📥 3");
-        expect(state.progress).toBeCloseTo(0.42);
+        expect(state.sentence).toBeUndefined();
+        expect(state.progress?.label).toBe("↓ 420/1,000 · ↑ 1,000/2,000");
+        expect(state.progress?.fraction).toBeCloseTo(0.42);
+        expect(state.progress?.stage).toBeUndefined();
     });
 
     it("falls back to the only direction that reports progress", () => {
@@ -96,23 +103,52 @@ describe("deriveSyncBubbleState", () => {
         );
 
         expect(state.headline).toBe("Receiving changes");
-        expect(state.detail).toBe("↑ 50/200");
-        expect(state.progress).toBeCloseTo(0.25);
+        expect(state.progress?.label).toBe("↑ 50/200");
+        expect(state.progress?.fraction).toBeCloseTo(0.25);
     });
 
-    it("reports an indeterminate running sync without sequence totals", () => {
+    it("leaves the bar away while a running sync has no sequence totals", () => {
         const state = deriveSyncBubbleState(snapshot({ syncStatus: "STARTED" }));
 
         expect(state.headline).toBe("Preparing sync");
-        expect(state.detail).toBe("Connecting to the remote database…");
+        expect(state.sentence).toBe("Connecting to the remote database…");
         expect(state.progress).toBeUndefined();
     });
 
+    it("leaves the bar away while a catch-up has no sequence totals", () => {
+        const state = deriveSyncBubbleState(snapshot({ syncStatus: "CONNECTED", couchDBPhase: "catch-up" }));
+
+        expect(state.headline).toBe("Catching up with the remote");
+        expect(state.sentence).toBe("Connecting to the remote database…");
+        expect(state.progress).toBeUndefined();
+    });
+
+    it("reports catching up with the remote", () => {
+        const state = deriveSyncBubbleState(
+            snapshot({
+                syncStatus: "CONNECTED",
+                couchDBPhase: "catch-up",
+                maxPullSeq: 1000,
+                lastSyncPullSeq: 420,
+                maxPushSeq: 2000,
+                lastSyncPushSeq: 1000,
+            })
+        );
+
+        expect(state.tone).toBe("syncing");
+        expect(state.headline).toBe("Catching up with the remote");
+        expect(state.progress?.label).toBe("↓ 420/1,000 · ↑ 1,000/2,000");
+        expect(state.progress?.fraction).toBeCloseTo(0.42);
+    });
+
     it("reports offline while the remote is unreachable", () => {
-        const state = deriveSyncBubbleState(snapshot({ syncStatus: "NOT_CONNECTED" }));
+        const state = deriveSyncBubbleState(
+            snapshot({ syncStatus: "NOT_CONNECTED", statusText: "Remote unreachable" })
+        );
 
         expect(state.tone).toBe("offline");
         expect(state.icon).toBe("cloud-off");
+        expect(state.sentence).toBe("No connection to the remote database.");
     });
 
     it("reports ready when replication is completed", () => {
@@ -120,8 +156,8 @@ describe("deriveSyncBubbleState", () => {
 
         expect(state.tone).toBe("ready");
         expect(state.headline).toBe("Ready");
-        expect(state.detail).toContain("📄 2");
         expect(state.busy).toBe(false);
+        expect(state.sentence).toBe("Watching for changes.");
     });
 
     it("reports the running start-up phase and percentage", () => {
@@ -141,16 +177,51 @@ describe("deriveSyncBubbleState", () => {
 
         expect(state.tone).toBe("starting");
         expect(state.headline).toBe("Starting LiveSync");
-        expect(state.detail).toBe("Syncing customisations · 38%");
-        expect(state.progress).toBeCloseTo(0.38);
+        expect(state.sentence).toBeUndefined();
+        expect(state.progress?.label).toBe(`${STARTUP_PHASE_LABELS.customisations} · 38%`);
+        expect(state.progress?.fraction).toBeCloseTo(0.38);
+        expect(state.progress?.stage).toBe(2);
         expect(state.startup).toEqual({ percent: 38, completed: 1575, total: 4934 });
+    });
+
+    it("places every start-up phase in its stage", () => {
+        const stages: Record<StartupPhase, 0 | 1 | 2 | 3> = {
+            database: 0,
+            scan: 1,
+            customisations: 2,
+            "hidden-files": 2,
+            finalising: 3,
+        };
+
+        for (const [phase, stage] of Object.entries(stages) as [StartupPhase, 0 | 1 | 2 | 3][]) {
+            const state = deriveSyncBubbleState(
+                snapshot({
+                    ready: false,
+                    startup: {
+                        percent: 40,
+                        active: true,
+                        phase,
+                        label: STARTUP_PHASE_LABELS[phase],
+                        completed: 1,
+                        total: 2,
+                    },
+                })
+            );
+
+            expect(state.progress?.stage, phase).toBe(stage);
+        }
+    });
+
+    it("publishes the stage boundaries as tick positions", () => {
+        expect(STARTUP_STAGE_TICKS).toEqual([0.05, 0.15, 0.9]);
     });
 
     it("opens on the database phase before any phase reports", () => {
         const state = deriveSyncBubbleState(snapshot({ ready: false, startup: { ...IDLE_STARTUP, active: true } }));
 
-        expect(state.detail).toBe("Opening database · 0%");
-        expect(state.progress).toBe(0);
+        expect(state.progress?.label).toBe("Opening database · 0%");
+        expect(state.progress?.fraction).toBe(0);
+        expect(state.progress?.stage).toBe(0);
         expect(state.startup).toEqual({ percent: 0, completed: 0, total: 0 });
     });
 
@@ -172,6 +243,7 @@ describe("deriveSyncBubbleState", () => {
         expect(state.tone).toBe("ready");
         expect(state.startup).toBeUndefined();
         expect(state.progress).toBeUndefined();
+        expect(state.sentence).toBe("Watching for changes.");
     });
 
     it("does not carry the completed start-up percentage into the ready state", () => {
@@ -179,92 +251,68 @@ describe("deriveSyncBubbleState", () => {
 
         expect(state.tone).toBe("ready");
         expect(state.startup).toBeUndefined();
-        expect(state.detail).not.toContain("100%");
+        expect(state.sentence).not.toContain("100%");
     });
 
     it("keeps errors above a stale configuration-sync flag", () => {
         const state = deriveSyncBubbleState(snapshot({ syncStatus: "ERRORED", configActive: true }));
 
         expect(state.tone).toBe("error");
-    });
-});
-
-describe("deriveSyncBubbleCategories", () => {
-    it("reports every category green once LiveSync is idle and ready", () => {
-        const categories = deriveSyncBubbleCategories(snapshot({ syncStatus: "COMPLETED" }));
-
-        expect(categories.map((category) => category.key)).toEqual([
-            "initialisation",
-            "replication",
-            "sync",
-            "config",
-            "storage",
-            "warnings",
-        ]);
-        expect(categories.map((category) => category.label)).toEqual([
-            "Initialisation",
-            "Replication",
-            "Sync",
-            "Config sync",
-            "Storage",
-            "Warnings",
-        ]);
-        expect(categories.every((category) => category.tone === "ok")).toBe(true);
+        expect(state.sentence).toBe("The last sync failed. Open the log for details.");
     });
 
-    it("warns about initialisation and sync while the app is starting", () => {
-        const tones = categoryTones(snapshot({ ready: false, syncStatus: "STARTED" }));
+    it("keeps the sentence and the progress exclusive in every tone", () => {
+        const cases: [SyncBubbleSnapshot, SyncBubbleTone][] = [
+            [snapshot({ ready: false }), "starting"],
+            [
+                snapshot({
+                    ready: false,
+                    startup: {
+                        ...IDLE_STARTUP,
+                        active: true,
+                        percent: 38,
+                        phase: "customisations",
+                        label: STARTUP_PHASE_LABELS.customisations,
+                    },
+                }),
+                "starting",
+            ],
+            [snapshot({ syncStatus: "STARTED" }), "syncing"],
+            [snapshot({ syncStatus: "CONNECTED", couchDBPhase: "catch-up" }), "syncing"],
+            [snapshot({ syncStatus: "CONNECTED", maxPullSeq: 100, lastSyncPullSeq: 40 }), "syncing"],
+            [snapshot({ syncStatus: "COMPLETED" }), "ready"],
+            [snapshot({ configActive: true }), "config"],
+            [snapshot({ syncStatus: "PAUSED" }), "paused"],
+            [snapshot({ syncStatus: "NOT_CONNECTED" }), "offline"],
+            [snapshot({ syncStatus: "ERRORED" }), "error"],
+        ];
 
-        expect(tones.initialisation).toBe("warn");
-        expect(tones.sync).toBe("warn");
-        expect(tones.replication).toBe("warn");
+        for (const [input, tone] of cases) {
+            const state = deriveSyncBubbleState(input);
+            expect(state.tone, tone).toBe(tone);
+            const exclusive =
+                state.sentence === undefined ? state.progress !== undefined : state.progress === undefined;
+            expect(exclusive, tone).toBe(true);
+        }
     });
 
-    it("warns while replication is running or paused", () => {
-        expect(categoryTones(snapshot({ syncStatus: "JOURNAL_SEND" })).replication).toBe("warn");
-        expect(categoryTones(snapshot({ syncStatus: "CONNECTED" })).replication).toBe("warn");
-        expect(categoryTones(snapshot({ syncStatus: "PAUSED" })).replication).toBe("warn");
-    });
+    it("shows the status text only in the error sentence", () => {
+        const statusText = "Handshake failed";
 
-    it("warns while configuration sync is active", () => {
-        const tones = categoryTones(snapshot({ configActive: true }));
+        const inputs = [
+            snapshot({ statusText }),
+            snapshot({ ready: false, statusText }),
+            snapshot({ syncStatus: "STARTED", statusText }),
+            snapshot({ syncStatus: "PAUSED", statusText }),
+            snapshot({ syncStatus: "NOT_CONNECTED", statusText }),
+            snapshot({ configActive: true, statusText }),
+        ];
+        for (const input of inputs) {
+            const state = deriveSyncBubbleState(input);
+            expect(state.sentence ?? state.progress?.label ?? "", statusText).not.toContain(statusText);
+        }
 
-        expect(tones.config).toBe("warn");
-        expect(tones.sync).toBe("warn");
-    });
-
-    it("keeps the sync row out of green while offline, paused, or replicating", () => {
-        expect(categoryTones(snapshot({ syncStatus: "NOT_CONNECTED" })).sync).toBe("warn");
-        expect(categoryTones(snapshot({ syncStatus: "PAUSED" })).sync).toBe("warn");
-        expect(categoryTones(snapshot({ syncStatus: "JOURNAL_SEND" })).sync).toBe("warn");
-        expect(categoryTones(snapshot({ syncStatus: "COMPLETED" })).sync).toBe("ok");
-        expect(categoryTones(snapshot({ syncStatus: "ERRORED" })).sync).toBe("error");
-    });
-
-    it("reports replication and sync errors", () => {
-        const tones = categoryTones(snapshot({ syncStatus: "ERRORED" }));
-
-        expect(tones.replication).toBe("error");
-        expect(tones.sync).toBe("error");
-        expect(tones.initialisation).toBe("ok");
-        expect(tones.storage).toBe("ok");
-    });
-
-    it("reports warnings as errors", () => {
-        expect(categoryTones(snapshot({ warningText: "⚠️ Network unreachable" })).warnings).toBe("error");
-        expect(categoryTones(snapshot({ warningText: "   " })).warnings).toBe("ok");
-        expect(categoryTones(snapshot({ warningText: undefined })).warnings).toBe("ok");
-    });
-
-    it("warns while storage, database, or chunk queues hold work", () => {
-        expect(categoryTones(snapshot({ storageQueues: { storage: 2 } })).storage).toBe("warn");
-        expect(categoryTones(snapshot({ storageQueues: { database: 1 } })).storage).toBe("warn");
-        expect(categoryTones(snapshot({ storageQueues: { chunk: 1 } })).storage).toBe("warn");
-    });
-
-    it("keeps storage green when every queue is empty", () => {
-        const tones = categoryTones(snapshot({ storageQueues: { storage: 0, database: 0, chunk: 0 } }));
-
-        expect(tones.storage).toBe("ok");
+        const errorState = deriveSyncBubbleState(snapshot({ syncStatus: "ERRORED", statusText }));
+        expect(errorState.sentence ?? errorState.progress?.label ?? "").toBe(statusText);
     });
 });

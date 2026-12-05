@@ -5,9 +5,8 @@ import { requestUserInitiatedReplication } from "@/serviceFeatures/manualReplica
 import type { LiveSyncCore } from "@/main.ts";
 import { ModuleLog } from "./ModuleLog.ts";
 import {
-    deriveSyncBubbleCategories,
     deriveSyncBubbleState,
-    type SyncBubbleCategoryTone,
+    STARTUP_STAGE_TICKS,
     type SyncBubbleSnapshot,
     type SyncBubbleState,
     type SyncBubbleTone,
@@ -30,12 +29,6 @@ const QUEUE_PART_KEYS: Record<string, true> = {
 };
 
 const LOG_LINE_LIMIT = 8;
-
-const CATEGORY_TONE_LABELS: Record<SyncBubbleCategoryTone, string> = {
-    ok: "OK",
-    warn: "Warning",
-    error: "Error",
-};
 
 type BubbleMessage = {
     title: string;
@@ -63,7 +56,11 @@ export class SyncStatusBubble {
     private headlineEl!: HTMLElement;
     private detailEl!: HTMLElement;
     private barEl!: HTMLElement;
-    private categoriesEl!: HTMLElement;
+    private ticksEl: HTMLElement[] = [];
+    private bannerEl!: HTMLElement;
+    private backlogEl!: HTMLElement;
+    private syncButton!: HTMLButtonElement;
+    private logButton!: HTMLButtonElement;
     private logEl!: HTMLElement;
     private liveStatusEl!: HTMLElement;
     private messageEl!: HTMLElement;
@@ -74,7 +71,7 @@ export class SyncStatusBubble {
     private isOpen = false;
     private lastSignature = "";
     private lastIcon = "";
-    private lastCategories = "";
+    private lastNotes = "";
     private lastLiveStatus = "";
     private timer?: number;
     private isMounted = false;
@@ -98,7 +95,7 @@ export class SyncStatusBubble {
             cls: "lsb-orb",
             attr: {
                 type: "button",
-                "aria-label": "LiveSync status",
+                "aria-label": "Self-hosted LiveSync status",
                 "aria-expanded": "false",
                 "aria-controls": "livesync-status-bubble-card",
             },
@@ -118,7 +115,7 @@ export class SyncStatusBubble {
             attr: {
                 id: "livesync-status-bubble-card",
                 role: "dialog",
-                "aria-label": "LiveSync status and actions",
+                "aria-label": "Self-hosted LiveSync status and actions",
                 "aria-hidden": "true",
                 tabindex: "-1",
             },
@@ -126,44 +123,62 @@ export class SyncStatusBubble {
 
         const head = this.card.createDiv({ cls: "lsb-head" });
         head.createSpan({ cls: "lsb-state-dot" });
-        head.createSpan({ cls: "lsb-brand", text: "LiveSync" });
+        head.createSpan({ cls: "lsb-brand", text: "Self-hosted LiveSync" });
         const closeButton = head.createEl("button", {
             cls: "lsb-close",
             text: "×",
-            attr: { type: "button", "aria-label": "Close LiveSync status", title: "Close" },
+            attr: { type: "button", "aria-label": "Close the status card", title: "Close" },
         });
 
         this.headlineEl = this.card.createDiv({ cls: "lsb-headline" });
-        this.detailEl = this.card.createDiv({ cls: "lsb-detail" });
-        this.barEl = this.card.createDiv({ cls: "lsb-bar" });
+        this.barEl = this.card.createDiv({
+            cls: "lsb-bar",
+            attr: {
+                role: "progressbar",
+                "aria-valuemin": "0",
+                "aria-valuemax": "100",
+                "aria-label": "Sync progress",
+            },
+        });
         this.barEl.createSpan({ cls: "lsb-bar-fill" });
+        this.ticksEl = STARTUP_STAGE_TICKS.map((position) =>
+            this.barEl.createSpan({
+                cls: "lsb-bar-tick",
+                attr: { style: `left: ${Math.round(position * 100)}%`, "aria-hidden": "true" },
+            })
+        );
         this.barEl.hidden = true;
+        this.detailEl = this.card.createDiv({ cls: "lsb-detail" });
+
+        this.bannerEl = this.card.createDiv({ cls: "lsb-banner" });
+        this.bannerEl.hidden = true;
+        this.backlogEl = this.card.createDiv({ cls: "lsb-backlog" });
+        this.backlogEl.hidden = true;
 
         this.messageEl = this.card.createDiv({ cls: "lsb-message" });
         this.messageTitleEl = this.messageEl.createDiv({ cls: "lsb-message-title" });
         this.messageBodyEl = this.messageEl.createDiv({ cls: "lsb-message-body" });
         this.messageEl.hidden = true;
 
-        this.categoriesEl = this.card.createDiv({ cls: "lsb-categories" });
+        const actions = this.card.createDiv({ cls: "lsb-actions" });
+        const addAction = (label: string, onClick: () => void): HTMLButtonElement => {
+            const button = actions.createEl("button", {
+                cls: "lsb-action",
+                text: label,
+                attr: { type: "button" },
+            });
+            button.addEventListener("click", onClick);
+            return button;
+        };
+        this.syncButton = addAction("Sync now", () => void this.handleSync());
+        this.logButton = addAction("Open log", () => this.openLog());
+        addAction("Settings", () => this.openSettings());
 
         // Secondary surface: the raw status text is the log, not the summary.
         this.logEl = this.card.createEl("details", { cls: "lsb-log" });
         this.logEl.hidden = true;
         this.logEl.createEl("summary", { cls: "lsb-log-toggle", text: "Recent activity" });
         this.liveStatusEl = this.logEl.createEl("pre", { cls: "lsb-live-status", attr: { tabindex: "0" } });
-
-        const actions = this.card.createDiv({ cls: "lsb-actions" });
-        const addAction = (label: string, primary: boolean, onClick: () => void) => {
-            const button = actions.createEl("button", {
-                cls: primary ? "lsb-action is-primary" : "lsb-action",
-                text: label,
-                attr: { type: "button" },
-            });
-            button.addEventListener("click", onClick);
-        };
-        addAction("Sync now", true, () => void this.handleSync());
-        addAction("Log", false, () => this.openLog());
-        addAction("Settings", false, () => this.openSettings());
 
         this.orb.addEventListener("click", () => this.toggle());
         closeButton.addEventListener("click", () => this.close());
@@ -237,11 +252,7 @@ export class SyncStatusBubble {
             configActive,
             statusText: labels?.status ?? "",
             warningText: log?.statusMessages?.value ?? "",
-            storageQueues: {
-                storage: partValue("queue-storage"),
-                database: partValue("queue-database"),
-                chunk: partValue("queue-chunk-initial") + partValue("queue-chunk-retrying"),
-            },
+            couchDBPhase: stats?.couchDB?.phase,
         };
     }
 
@@ -299,7 +310,7 @@ export class SyncStatusBubble {
         const signature = JSON.stringify([
             state.tone,
             state.headline,
-            state.detail,
+            state.sentence,
             state.progress,
             state.startup,
             this.message?.title,
@@ -310,17 +321,30 @@ export class SyncStatusBubble {
 
         for (const tone of TONE_CLASSES) this.root.classList.toggle(`is-${tone}`, tone === state.tone);
         // Pre-computed strings, so the CSS needs no calc() arithmetic on the custom properties.
-        const percent = Math.round((state.progress ?? 0) * 100);
+        const percent = Math.round((state.progress?.fraction ?? 0) * 100);
         this.root.style.setProperty("--lsb-progress-percent", `${percent}%`);
         this.root.style.setProperty("--lsb-progress-scale", String(percent / 100));
         if (state.icon !== this.lastIcon) {
             setIcon(this.iconEl, state.icon);
             this.lastIcon = state.icon;
         }
+        const detail = state.sentence ?? state.progress?.label ?? "";
         this.headlineEl.textContent = state.headline;
-        this.detailEl.textContent = state.detail;
-        this.orb.setAttr("aria-label", `LiveSync: ${state.headline}. ${state.detail}`);
-        this.barEl.hidden = state.progress === undefined || state.tone !== "syncing";
+        this.detailEl.textContent = detail;
+        this.orb.setAttr("aria-label", `Self-hosted LiveSync: ${state.headline}. ${detail}`);
+        this.syncButton.classList.toggle("is-primary", state.tone === "ready");
+        this.logButton.classList.toggle("is-primary", state.tone === "error");
+
+        const progress = state.progress;
+        this.barEl.hidden = progress === undefined;
+        if (progress) {
+            this.barEl.setAttr("aria-valuenow", String(percent));
+            this.barEl.setAttr("aria-valuetext", progress.label.replace(" · ", ", ").replace(/%$/, " per cent"));
+            this.barEl.setAttr("aria-label", state.tone === "starting" ? "Start-up progress" : "Sync progress");
+        }
+        const showTicks = progress?.stage !== undefined;
+        for (const tick of this.ticksEl) tick.hidden = !showTicks;
+
         const startup = state.startup;
         this.startupPercentEl.hidden = startup === undefined;
         if (startup) {
@@ -335,7 +359,7 @@ export class SyncStatusBubble {
         // The arc reports progress: determinate while totals are known, breathing while they are not.
         const showArc = state.tone === "syncing" || state.tone === "starting";
         this.progressRing.classList.toggle("is-hidden", !showArc);
-        this.progressRing.classList.toggle("is-indeterminate", showArc && state.progress === undefined);
+        this.progressRing.classList.toggle("is-indeterminate", showArc && progress === undefined);
 
         const hasMessage = this.message !== undefined;
         this.messageEl.hidden = !hasMessage;
@@ -346,19 +370,17 @@ export class SyncStatusBubble {
         this.root.classList.toggle("has-message", hasMessage && !this.isOpen);
     }
 
-    /** Categories and the live status text change on every poll, so they skip the orb's signature guard. */
+    /** The banner and backlog change on every poll, so they skip the orb's signature guard. */
     private renderLive(snapshot: SyncBubbleSnapshot, log: ModuleLog | undefined): void {
-        const categories = deriveSyncBubbleCategories(snapshot);
-        const signature = categories.map((category) => `${category.key}:${category.tone}`).join("|");
-        if (signature !== this.lastCategories) {
-            this.lastCategories = signature;
-            this.categoriesEl.empty();
-            for (const category of categories) {
-                const row = this.categoriesEl.createDiv({ cls: `lsb-category is-${category.tone}` });
-                row.setAttr("aria-label", `${category.label}: ${CATEGORY_TONE_LABELS[category.tone]}`);
-                row.createSpan({ cls: "lsb-category-dot", attr: { "aria-hidden": "true" } });
-                row.createSpan({ cls: "lsb-category-label", text: category.label });
-            }
+        const banner = snapshot.warningText ?? "";
+        const backlog = snapshot.queueText ? `Backlog · ${snapshot.queueText}` : "";
+        const notes = `${banner}\n${backlog}`;
+        if (notes !== this.lastNotes) {
+            this.lastNotes = notes;
+            this.bannerEl.textContent = banner;
+            this.bannerEl.hidden = banner === "";
+            this.backlogEl.textContent = backlog;
+            this.backlogEl.hidden = backlog === "";
         }
 
         const text = this.liveStatusText(log);

@@ -1,23 +1,12 @@
-import type { StartupProgress } from "@/common/startupProgress";
+import {
+    STARTUP_PHASE_LABELS,
+    STARTUP_PHASE_WEIGHTS,
+    STARTUP_STAGES,
+    type StartupPhase,
+    type StartupProgress,
+} from "@/common/startupProgress";
 
 export type SyncBubbleTone = "starting" | "ready" | "syncing" | "config" | "error" | "paused" | "offline";
-
-export type SyncBubbleCategoryTone = "ok" | "warn" | "error";
-
-export type SyncBubbleCategoryKey = "initialisation" | "replication" | "sync" | "config" | "storage" | "warnings";
-
-export type SyncBubbleCategory = {
-    key: SyncBubbleCategoryKey;
-    label: string;
-    tone: SyncBubbleCategoryTone;
-};
-
-/** Counts still waiting in the storage, database and chunk queues. */
-export type SyncBubbleStorageQueues = {
-    storage?: number;
-    database?: number;
-    chunk?: number;
-};
 
 /** Numeric start-up badge on the orb; only present while a start-up run is in progress. */
 export type SyncBubbleStartup = {
@@ -39,15 +28,26 @@ export type SyncBubbleSnapshot = {
     configActive?: boolean;
     statusText?: string;
     warningText?: string;
-    storageQueues?: SyncBubbleStorageQueues;
+    /** CouchDB replication phase; 'catch-up' marks the initial pull. */
+    couchDBPhase?: string;
+};
+
+export type SyncBubbleProgress = {
+    /** 0..1 */
+    fraction: number;
+    /** The single line under the bar, already formatted. */
+    label: string;
+    /** 0..3 while starting up; undefined while synchronising. */
+    stage?: 0 | 1 | 2 | 3;
 };
 
 export type SyncBubbleState = {
     tone: SyncBubbleTone;
     headline: string;
-    detail: string;
+    /** Exactly one of sentence and progress is present. */
+    sentence?: string;
+    progress?: SyncBubbleProgress;
     icon: string;
-    progress?: number;
     busy: boolean;
     startup?: SyncBubbleStartup;
 };
@@ -59,6 +59,26 @@ const ACTIVE_STATUSES: Record<string, true> = {
     JOURNAL_RECEIVE: true,
 };
 const COUNT_FORMAT = new Intl.NumberFormat("en-GB");
+
+const STAGE_PERCENTS: readonly number[] = STARTUP_STAGES.map((stage) =>
+    stage.reduce((sum, phase) => sum + STARTUP_PHASE_WEIGHTS[phase], 0)
+);
+
+/**
+ * Cumulative start-up weight after each stage, as fractions of the bar. The view draws one tick
+ * per entry; there is no boundary after the final stage.
+ */
+export const STARTUP_STAGE_TICKS: readonly number[] = STAGE_PERCENTS.slice(0, -1).map(
+    (_, index) => STAGE_PERCENTS.slice(0, index + 1).reduce((sum, percent) => sum + percent, 0) / 100
+);
+
+type StartupStage = NonNullable<SyncBubbleProgress["stage"]>;
+
+function startupStage(phase: StartupPhase | null): StartupStage {
+    if (phase === null) return 0;
+    const index = STARTUP_STAGES.findIndex((stage) => stage.includes(phase));
+    return (index < 0 ? 0 : index) as StartupStage;
+}
 
 function clampFraction(done: number, total: number): number | undefined {
     if (!Number.isFinite(total) || total <= 0) return undefined;
@@ -72,7 +92,7 @@ function compactText(text: string | undefined, maxLength = 180): string {
     return compact.length > maxLength ? `${compact.slice(0, maxLength - 1)}…` : compact;
 }
 
-function describeProgress(snapshot: SyncBubbleSnapshot): { text: string; progress?: number } {
+function describeProgress(snapshot: SyncBubbleSnapshot): { text: string; fraction?: number } {
     const pull = clampFraction(snapshot.lastSyncPullSeq, snapshot.maxPullSeq);
     const push = clampFraction(snapshot.lastSyncPushSeq, snapshot.maxPushSeq);
     const parts: string[] = [];
@@ -86,13 +106,12 @@ function describeProgress(snapshot: SyncBubbleSnapshot): { text: string; progres
             `↑ ${COUNT_FORMAT.format(Math.min(snapshot.lastSyncPushSeq, snapshot.maxPushSeq))}/${COUNT_FORMAT.format(snapshot.maxPushSeq)}`
         );
     }
-    const progress = pull === undefined ? push : push === undefined ? pull : Math.min(pull, push);
-    return { text: parts.join(" · "), progress };
+    const fraction = pull === undefined ? push : push === undefined ? pull : Math.min(pull, push);
+    return { text: parts.join(" · "), fraction };
 }
 
 export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleState {
     const statusText = compactText(snapshot.statusText);
-    const queueText = compactText(snapshot.queueText, 120);
 
     if (!snapshot.ready) {
         const startup = snapshot.startup;
@@ -103,9 +122,12 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
             return {
                 tone: "starting",
                 headline: "Starting LiveSync",
-                detail: `${startup.phase === null ? "Opening database" : startup.label} · ${percent}%`,
+                progress: {
+                    fraction: percent / 100,
+                    label: `${STARTUP_PHASE_LABELS[startup.phase ?? "database"]} · ${percent}%`,
+                    stage: startupStage(startup.phase),
+                },
                 icon: "hourglass",
-                progress: percent / 100,
                 busy: true,
                 startup: { percent, completed: startup.completed, total: startup.total },
             };
@@ -113,7 +135,7 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         return {
             tone: "starting",
             headline: "Starting LiveSync",
-            detail: "Initialising plugin and database…",
+            sentence: "Initialising the plug-in and database…",
             icon: "hourglass",
             busy: true,
         };
@@ -123,7 +145,7 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         return {
             tone: "error",
             headline: "Sync error",
-            detail: statusText || "The last replication failed. Open the log for details.",
+            sentence: statusText || "The last sync failed. Open the log for details.",
             icon: "alert-triangle",
             busy: false,
         };
@@ -133,7 +155,7 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         return {
             tone: "paused",
             headline: "Sync paused",
-            detail: statusText || "Replication is paused.",
+            sentence: "Replication is paused and resumes automatically.",
             icon: "pause",
             busy: false,
         };
@@ -143,37 +165,36 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         return {
             tone: "config",
             headline: "Synchronising settings",
-            detail: statusText || "Checking plugins, themes and settings.",
+            sentence: "Checking settings, themes, and plug-ins.",
             icon: "settings",
             busy: true,
         };
     }
 
-    if (ACTIVE_STATUSES[snapshot.syncStatus]) {
-        const { text, progress } = describeProgress(snapshot);
-        const headline =
-            snapshot.syncStatus === "JOURNAL_SEND"
-                ? "Sending changes"
-                : snapshot.syncStatus === "JOURNAL_RECEIVE"
-                  ? "Receiving changes"
-                  : snapshot.syncStatus === "STARTED"
-                    ? "Preparing sync"
-                    : "Synchronising";
-        return {
-            tone: "syncing",
-            headline,
-            detail: [text, queueText].filter(Boolean).join(" · ") || "Connecting to the remote database…",
-            icon: "refresh-cw",
-            progress,
-            busy: true,
-        };
+    const catchingUp = snapshot.couchDBPhase === "catch-up";
+    if (catchingUp || ACTIVE_STATUSES[snapshot.syncStatus]) {
+        const { text, fraction } = describeProgress(snapshot);
+        const headline = catchingUp
+            ? "Catching up with the remote"
+            : snapshot.syncStatus === "JOURNAL_SEND"
+              ? "Sending changes"
+              : snapshot.syncStatus === "JOURNAL_RECEIVE"
+                ? "Receiving changes"
+                : snapshot.syncStatus === "STARTED"
+                  ? "Preparing sync"
+                  : "Synchronising";
+        const base = { tone: "syncing" as const, headline, icon: "refresh-cw", busy: true };
+        // A standing zero-width bar reads as a stall, so the bar only appears once a fraction exists.
+        return fraction === undefined
+            ? { ...base, sentence: "Connecting to the remote database…" }
+            : { ...base, progress: { fraction, label: text } };
     }
 
     if (snapshot.syncStatus === "NOT_CONNECTED") {
         return {
             tone: "offline",
             headline: "Offline",
-            detail: statusText || "No connection to the remote database.",
+            sentence: "No connection to the remote database.",
             icon: "cloud-off",
             busy: false,
         };
@@ -182,49 +203,8 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
     return {
         tone: "ready",
         headline: "Ready",
-        detail: ["Idle · watching for changes", queueText].filter(Boolean).join(" · "),
+        sentence: "Watching for changes.",
         icon: "check",
         busy: false,
     };
-}
-
-const IDLE_STATUSES: Record<string, true> = {
-    COMPLETED: true,
-    CLOSED: true,
-};
-
-/**
- * Health rows for the expanded card. Each subsystem reports its own state, so a
- * backlog or a warning stays visible while the rest keeps saying it is fine.
- */
-export function deriveSyncBubbleCategories(snapshot: SyncBubbleSnapshot): SyncBubbleCategory[] {
-    // The Sync row mirrors the orb so the card never says "Sync: ok" next to "Offline".
-    const overallTone = deriveSyncBubbleState(snapshot).tone;
-
-    return [
-        { key: "initialisation", label: "Initialisation", tone: snapshot.ready ? "ok" : "warn" },
-        {
-            key: "replication",
-            label: "Replication",
-            tone:
-                snapshot.syncStatus === "ERRORED"
-                    ? "error"
-                    : // Anything else means replication is running, paused, or not yet connected.
-                      IDLE_STATUSES[snapshot.syncStatus]
-                      ? "ok"
-                      : "warn",
-        },
-        {
-            key: "sync",
-            label: "Sync",
-            tone: overallTone === "error" ? "error" : overallTone === "ready" ? "ok" : "warn",
-        },
-        { key: "config", label: "Config sync", tone: snapshot.configActive ? "warn" : "ok" },
-        {
-            key: "storage",
-            label: "Storage",
-            tone: Object.values(snapshot.storageQueues ?? {}).some((count) => (count ?? 0) > 0) ? "warn" : "ok",
-        },
-        { key: "warnings", label: "Warnings", tone: snapshot.warningText?.trim() ? "error" : "ok" },
-    ];
 }
