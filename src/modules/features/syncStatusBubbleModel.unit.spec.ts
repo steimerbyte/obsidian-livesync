@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { STARTUP_PHASE_LABELS, type StartupPhase, type StartupProgress } from "@/common/startupProgress";
 
 import {
+    deriveSyncBubbleNotes,
     deriveSyncBubbleState,
     STARTUP_STAGE_TICKS,
     type SyncBubbleSnapshot,
@@ -60,21 +61,35 @@ describe("deriveSyncBubbleState", () => {
     });
 
     it("reports paused replication", () => {
-        const state = deriveSyncBubbleState(snapshot({ syncStatus: "PAUSED", statusText: "Older status text" }));
+        const state = deriveSyncBubbleState(snapshot({ syncStatus: "PAUSED" }));
 
         expect(state.tone).toBe("paused");
         expect(state.headline).toBe("Sync paused");
         expect(state.progress).toBeUndefined();
-        expect(state.sentence).toBe("Replication is paused and resumes automatically.");
+        expect(state.sentence).toBe("Replication is paused.");
     });
 
-    it("reports an active customization sync", () => {
-        const state = deriveSyncBubbleState(snapshot({ configActive: true, statusText: "Scanning customizations..." }));
+    it("keeps the latest status text while paused", () => {
+        const state = deriveSyncBubbleState(
+            snapshot({ syncStatus: "PAUSED", statusText: "Compatibility review pending" })
+        );
+
+        expect(state.sentence).toBe("Compatibility review pending");
+    });
+
+    it("reports an active customisation sync", () => {
+        const state = deriveSyncBubbleState(snapshot({ configActive: true }));
 
         expect(state.tone).toBe("config");
         expect(state.headline).toBe("Synchronising settings");
         expect(state.busy).toBe(true);
         expect(state.sentence).toBe("Checking settings, themes, and plug-ins.");
+    });
+
+    it("keeps the latest status text during a customisation sync", () => {
+        const state = deriveSyncBubbleState(snapshot({ configActive: true, statusText: "Scanning customizations..." }));
+
+        expect(state.sentence).toBe("Scanning customizations...");
     });
 
     it("reports replication progress from both directions", () => {
@@ -141,14 +156,29 @@ describe("deriveSyncBubbleState", () => {
         expect(state.progress?.fraction).toBeCloseTo(0.42);
     });
 
-    it("reports offline while the remote is unreachable", () => {
+    it("keeps the journal headline during a catch-up pull", () => {
         const state = deriveSyncBubbleState(
-            snapshot({ syncStatus: "NOT_CONNECTED", statusText: "Remote unreachable" })
+            snapshot({ syncStatus: "JOURNAL_SEND", couchDBPhase: "catch-up", maxPushSeq: 10, lastSyncPushSeq: 4 })
         );
+
+        expect(state.headline).toBe("Sending changes");
+        expect(state.progress?.label).toBe("↑ 4/10");
+    });
+
+    it("reports offline while the remote is unreachable", () => {
+        const state = deriveSyncBubbleState(snapshot({ syncStatus: "NOT_CONNECTED" }));
 
         expect(state.tone).toBe("offline");
         expect(state.icon).toBe("cloud-off");
         expect(state.sentence).toBe("No connection to the remote database.");
+    });
+
+    it("keeps the latest status text while offline", () => {
+        const state = deriveSyncBubbleState(
+            snapshot({ syncStatus: "NOT_CONNECTED", statusText: "Remote unreachable" })
+        );
+
+        expect(state.sentence).toBe("Remote unreachable");
     });
 
     it("reports ready when replication is completed", () => {
@@ -296,23 +326,40 @@ describe("deriveSyncBubbleState", () => {
         }
     });
 
-    it("shows the status text only in the error sentence", () => {
+    it("keeps the status text out of the start-up, syncing, and ready sentences", () => {
         const statusText = "Handshake failed";
 
         const inputs = [
             snapshot({ statusText }),
             snapshot({ ready: false, statusText }),
             snapshot({ syncStatus: "STARTED", statusText }),
-            snapshot({ syncStatus: "PAUSED", statusText }),
-            snapshot({ syncStatus: "NOT_CONNECTED", statusText }),
-            snapshot({ configActive: true, statusText }),
         ];
         for (const input of inputs) {
             const state = deriveSyncBubbleState(input);
             expect(state.sentence ?? state.progress?.label ?? "", statusText).not.toContain(statusText);
         }
+    });
+});
 
-        const errorState = deriveSyncBubbleState(snapshot({ syncStatus: "ERRORED", statusText }));
-        expect(errorState.sentence ?? errorState.progress?.label ?? "").toBe(statusText);
+describe("deriveSyncBubbleNotes", () => {
+    it("returns empty lines when there is nothing to report", () => {
+        expect(deriveSyncBubbleNotes(snapshot())).toEqual({ banner: "", backlog: "" });
+    });
+
+    it("passes the warning text through as the banner", () => {
+        const notes = deriveSyncBubbleNotes(snapshot({ warningText: "Chunks were not synchronised" }));
+
+        expect(notes.banner).toBe("Chunks were not synchronised");
+    });
+
+    it("labels the queue text as the backlog in every tone", () => {
+        expect(deriveSyncBubbleNotes(snapshot({ syncStatus: "COMPLETED", queueText: "📄 2" })).backlog).toBe(
+            "Backlog · 📄 2"
+        );
+        expect(
+            deriveSyncBubbleNotes(
+                snapshot({ syncStatus: "CONNECTED", maxPullSeq: 10, lastSyncPullSeq: 4, queueText: "📥 3" })
+            ).backlog
+        ).toBe("Backlog · 📥 3");
     });
 });

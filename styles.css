@@ -583,13 +583,16 @@ span.ls-mark-cr::after {
 }
 
 .livesync-bubble.is-starting,
-.livesync-bubble.is-syncing,
-.livesync-bubble.is-config {
+.livesync-bubble.is-syncing {
     --lsb-tone: var(--interactive-accent);
 }
 
 .livesync-bubble.is-ready {
     --lsb-tone: var(--color-green);
+}
+
+.livesync-bubble.is-config {
+    --lsb-tone: var(--color-purple);
 }
 
 .livesync-bubble.is-error {
@@ -823,6 +826,21 @@ span.ls-mark-cr::after {
     font-weight: var(--font-semibold);
     letter-spacing: 0.04em;
     text-transform: uppercase;
+}
+
+/* The badge shrinks before the brand or the close button give way. */
+.lsb-mode {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-faint);
+    font-size: var(--font-ui-smaller);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.lsb-mode[hidden] {
+    display: none;
 }
 
 .lsb-close {

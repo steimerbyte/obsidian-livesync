@@ -5,6 +5,7 @@ import { requestUserInitiatedReplication } from "@/serviceFeatures/manualReplica
 import type { LiveSyncCore } from "@/main.ts";
 import { ModuleLog } from "./ModuleLog.ts";
 import {
+    deriveSyncBubbleNotes,
     deriveSyncBubbleState,
     STARTUP_STAGE_TICKS,
     type SyncBubbleSnapshot,
@@ -57,6 +58,7 @@ export class SyncStatusBubble {
     private detailEl!: HTMLElement;
     private barEl!: HTMLElement;
     private ticksEl: HTMLElement[] = [];
+    private modeEl!: HTMLElement;
     private bannerEl!: HTMLElement;
     private backlogEl!: HTMLElement;
     private syncButton!: HTMLButtonElement;
@@ -72,6 +74,7 @@ export class SyncStatusBubble {
     private lastSignature = "";
     private lastIcon = "";
     private lastNotes = "";
+    private lastMode = "";
     private lastLiveStatus = "";
     private timer?: number;
     private isMounted = false;
@@ -124,6 +127,9 @@ export class SyncStatusBubble {
         const head = this.card.createDiv({ cls: "lsb-head" });
         head.createSpan({ cls: "lsb-state-dot" });
         head.createSpan({ cls: "lsb-brand", text: "Self-hosted LiveSync" });
+        // How syncs are triggered (live, periodic, on events); a status part, not a queue.
+        this.modeEl = head.createSpan({ cls: "lsb-mode" });
+        this.modeEl.hidden = true;
         const closeButton = head.createEl("button", {
             cls: "lsb-close",
             text: "×",
@@ -339,7 +345,7 @@ export class SyncStatusBubble {
         this.barEl.hidden = progress === undefined;
         if (progress) {
             this.barEl.setAttr("aria-valuenow", String(percent));
-            this.barEl.setAttr("aria-valuetext", progress.label.replace(" · ", ", ").replace(/%$/, " per cent"));
+            this.barEl.setAttr("aria-valuetext", progress.label.replace(/ · /g, ", ").replace(/%$/, " per cent"));
             this.barEl.setAttr("aria-label", state.tone === "starting" ? "Start-up progress" : "Sync progress");
         }
         const showTicks = progress?.stage !== undefined;
@@ -372,8 +378,7 @@ export class SyncStatusBubble {
 
     /** The banner and backlog change on every poll, so they skip the orb's signature guard. */
     private renderLive(snapshot: SyncBubbleSnapshot, log: ModuleLog | undefined): void {
-        const banner = snapshot.warningText ?? "";
-        const backlog = snapshot.queueText ? `Backlog · ${snapshot.queueText}` : "";
+        const { banner, backlog } = deriveSyncBubbleNotes(snapshot);
         const notes = `${banner}\n${backlog}`;
         if (notes !== this.lastNotes) {
             this.lastNotes = notes;
@@ -381,6 +386,16 @@ export class SyncStatusBubble {
             this.bannerEl.hidden = banner === "";
             this.backlogEl.textContent = backlog;
             this.backlogEl.hidden = backlog === "";
+        }
+
+        const mode = log?.statusBarLabels?.value?.parts?.find((part) => part.key === "sync-mode");
+        const modeText = `${mode?.text ?? ""}\n${mode?.title ?? ""}`;
+        if (modeText !== this.lastMode) {
+            this.lastMode = modeText;
+            this.modeEl.hidden = mode === undefined;
+            this.modeEl.textContent = mode?.text ?? "";
+            if (mode?.title) this.modeEl.setAttr("title", mode.title);
+            else this.modeEl.removeAttribute("title");
         }
 
         const text = this.liveStatusText(log);

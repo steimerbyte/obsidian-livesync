@@ -1,6 +1,6 @@
 # Synchronisation status
 
-LiveSync reports synchronisation status in the status card above the active note. The card shows the current state, a progress bar when work is under way, any warning or backlog, and a collapsible record of recent activity. The following sections explain the indicators it reports.
+LiveSync reports synchronisation status in the status card at the top-right of the active note. The card shows the current state, a progress bar when work is under way, any warning or backlog, and a collapsible record of recent activity. The following sections explain the indicators it reports.
 
 ## Status indicators
 
@@ -37,7 +37,7 @@ To prevent file and database corruption, please avoid closing Obsidian until all
 
 ## Configured automatic synchronisation
 
-The live status line in the bubble shows the configured automatic synchronisation for a CouchDB or S3-compatible Object Storage remote, ahead of the transfer status:
+The card head shows the configured automatic synchronisation for a CouchDB or S3-compatible Object Storage remote as a badge, after the 'Self-hosted LiveSync' brand:
 
 | Symbol | Configured triggers |
 | --- | --- |
@@ -46,7 +46,7 @@ The live status line in the bubble shows the configured automatic synchronisatio
 | ✨ | At least one event trigger: file save, editor save, start-up, file open, or file merge |
 | 🛎 | Manual synchronisation only; all ordinary automatic triggers are disabled |
 
-Enabled groups appear together: `⏰ ✨` means periodic and event synchronisation are configured. The badge describes the settings, while the following status items describe current replication activity. A thin, theme-coloured divider separates the status from items before it, such as the mode badge or network activity; the divider is omitted when the status is first. For example, `🔗 │ 💤 ↑ 0 ↓ 0` shows a mode badge, divider, waiting status, and directional totals. The `│` in the example represents a CSS border, not a text character. A configured mode does not establish that the device is connected or that file and database reflection is enabled. Unconfigured Vaults and P2P main remotes do not show this badge; P2P uses its own connection and automatic synchronisation settings.
+Enabled groups appear together: `⏰ ✨` means periodic and event synchronisation are configured. The badge describes the settings, while the status items describe current replication activity. The badge sits in the card head, after the brand, and its tooltip names the configured modes, for example 'Configured automatic synchronisation: LiveSync, Periodic, On events.', or 'Manual synchronisation only. Automatic synchronisation is disabled.' when no automatic trigger is enabled. The raw status line in 'Recent activity' repeats those indicators before the current activity, for example `💤 ↑ 0 ↓ 0` for a waiting status and directional totals. A configured mode does not establish that the device is connected or that file and database reflection is enabled. Unconfigured Vaults and P2P main remotes do not show this badge; P2P uses its own connection and automatic synchronisation settings.
 
 Fetch and Rebuild deliberately disable automatic synchronisation. Completion does not restore the previous mode, so the badge then shows 🛎. A completed operation can still leave conflicts to review. Please review the resulting Vault and any conflicts before choosing the intended triggers under **Sync Settings** → **Synchronization Method**.
 
@@ -65,7 +65,7 @@ The detail line is either a sentence, such as 'Watching for changes.' or 'No con
 -   **Progress block** — While a start-up run is active, or while synchronisation is transferring changes, the card shows the progress label and a bar. During start-up, the label names the running stage and the overall percentage, for example 'Syncing customisations · 38%'. While synchronising, it shows the directional counts, for example '↓ 420/1,000 · ↑ 50/200', or 'Connecting to the remote database…' until counts are available. The bar tracks the smaller available directional fraction.
 -   **Start-up ticks** — During start-up, the bar carries tick marks at 5 %, 15 %, and 90 %, which mark the boundaries between the start-up stages.
 -   **Warning banner** — A yellow banner appears below the state line while a warning is present, and shows the warning text.
--   **Backlog line** — When queues still hold items, a 'Backlog' line lists them with their counts, for example 'Backlog · 📥 3 📄 2'. The line uses the same indicators as the 'Status indicators' list above.
+-   **Backlog line** — When queues still hold items, a 'Backlog' line lists them with their counts, for example 'Backlog · 📥 3 📄 2'. It reports only queue counts above zero: unprocessed transferred items, database and storage work, initial and retried chunk requests, customisation items, hidden files, and conflicts. Network, sync, and directional items are not included.
 -   **Recent activity** — Below the actions, a collapsible 'Recent activity' section shows the current status text followed by the newest eight log lines, newest first, and scrolls within the card.
 
 ## Customising the bubble

@@ -155,7 +155,7 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         return {
             tone: "paused",
             headline: "Sync paused",
-            sentence: "Replication is paused and resumes automatically.",
+            sentence: statusText || "Replication is paused.",
             icon: "pause",
             busy: false,
         };
@@ -165,7 +165,7 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         return {
             tone: "config",
             headline: "Synchronising settings",
-            sentence: "Checking settings, themes, and plug-ins.",
+            sentence: statusText || "Checking settings, themes, and plug-ins.",
             icon: "settings",
             busy: true,
         };
@@ -174,15 +174,17 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
     const catchingUp = snapshot.couchDBPhase === "catch-up";
     if (catchingUp || ACTIVE_STATUSES[snapshot.syncStatus]) {
         const { text, fraction } = describeProgress(snapshot);
-        const headline = catchingUp
-            ? "Catching up with the remote"
-            : snapshot.syncStatus === "JOURNAL_SEND"
-              ? "Sending changes"
-              : snapshot.syncStatus === "JOURNAL_RECEIVE"
-                ? "Receiving changes"
-                : snapshot.syncStatus === "STARTED"
-                  ? "Preparing sync"
-                  : "Synchronising";
+        // A journal transfer keeps its own headline even during the initial catch-up pull.
+        const headline =
+            snapshot.syncStatus === "JOURNAL_SEND"
+                ? "Sending changes"
+                : snapshot.syncStatus === "JOURNAL_RECEIVE"
+                  ? "Receiving changes"
+                  : catchingUp
+                    ? "Catching up with the remote"
+                    : snapshot.syncStatus === "STARTED"
+                      ? "Preparing sync"
+                      : "Synchronising";
         const base = { tone: "syncing" as const, headline, icon: "refresh-cw", busy: true };
         // A standing zero-width bar reads as a stall, so the bar only appears once a fraction exists.
         return fraction === undefined
@@ -194,7 +196,7 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         return {
             tone: "offline",
             headline: "Offline",
-            sentence: "No connection to the remote database.",
+            sentence: statusText || "No connection to the remote database.",
             icon: "cloud-off",
             busy: false,
         };
@@ -206,5 +208,13 @@ export function deriveSyncBubbleState(snapshot: SyncBubbleSnapshot): SyncBubbleS
         sentence: "Watching for changes.",
         icon: "check",
         busy: false,
+    };
+}
+
+/** The live lines under the state, which change without changing the tone. */
+export function deriveSyncBubbleNotes(snapshot: SyncBubbleSnapshot): { banner: string; backlog: string } {
+    return {
+        banner: snapshot.warningText ?? "",
+        backlog: snapshot.queueText ? `Backlog · ${snapshot.queueText}` : "",
     };
 }

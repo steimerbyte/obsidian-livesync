@@ -120,17 +120,19 @@ Your synchronisation data will reside on a server operated by the provider. Cons
 
 ## Status Bubble
 
-A compact 36 px orb in the top-right of the active note shows the current LiveSync state — starting, ready, syncing, configuration sync, paused, offline, or error — with a continuously animated ring. Tap it to expand the state line, the progress bar with its start-up tick marks, any warning banner or backlog line, the **Sync now**, **Open log**, and **Settings** actions, and a collapsible **Recent activity** log. Manual-sync, governor, and debug notices appear in this card instead of separate notice cards or toasts. The bubble is the only status surface: there is no in-editor overlay and no status-bar item. The main indicators are:
+A compact 36 px orb in the top-right of the active note shows the current LiveSync state — starting, ready, syncing, configuration sync, paused, offline, or error — with a continuously animated ring. Tap it to expand the card head with the synchronisation-mode badge, the state line, the progress bar with its start-up tick marks, any warning banner or backlog line, the **Sync now**, **Open log**, and **Settings** actions, and a collapsible **Recent activity** log. Manual-sync, governor, and debug notices appear in this card instead of separate notice cards or toasts. The bubble is the only status surface: there is no in-editor overlay and no status-bar item. The main indicators are:
 
 | Indicator | Meaning |
 | --- | --- |
-| ⏹️ | Stopped. |
+| ⚓ | A new replicator has not yet established a connection. |
+| ⏹ | The replication session is closed. |
+| ✅ | The current finite replication has completed. Vault file reflection can continue separately. |
 | 🌀 | Starting synchronisation. |
-| 💤 | LiveSync mode is waiting for changes. |
-| ⚡️ | Synchronisation is in progress. |
 | ⏩ | Comparing CouchDB change history, including entries already held locally. |
+| 💤 | Waiting for changes, or an idle P2P peer. |
+| ⚡ | Synchronisation in progress. |
 | ⚠ | An error occurred. |
-| ↑ / ↓ | Uploaded / downloaded Chunks and Metadata. |
+| ↑ / ↓ | Database document revisions sent / received. |
 | 📲 / 🌐N | A finite remote operation is in progress / approximate remote requests in progress. |
 
 <a id="customising-status-items-with-css-snippets"></a>
