@@ -12,6 +12,14 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream 1.0.54. It contains no functional change: the release updates dependencies to resolve the advisories reported by npm audit.
+
+### Maintenance
+
+- Updated dependencies to clear the advisories reported by `npm audit`.
+    - `terser` 5.39.0 to 5.51.4, `minimatch` 11.0.3 to 11.0.10, and the `test-exclude` override of `glob` from 14.0.3 to 14.0.7.
+    - `npm audit` reports no vulnerabilities for the resulting dependency tree.
+
 ## 1.0.66
 
 4th December, 2026
