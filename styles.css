@@ -993,6 +993,184 @@ span.ls-mark-cr::after {
     display: none;
 }
 
+/* Phase track: the six start-up phases, each with a live state and a flowing connector. */
+.lsb-phases {
+    display: flex;
+    flex-direction: column;
+    margin-top: 8px;
+}
+
+.lsb-phase {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 20px;
+    font-size: var(--font-ui-smaller);
+    line-height: 1.4;
+}
+
+/* One connector segment per row, so the line never crosses a dot. */
+.lsb-phase:not(:last-child)::before,
+.lsb-phase:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: calc(50% + 4.5px);
+    left: 4px;
+    width: 1px;
+    height: calc(100% - 9px);
+    pointer-events: none;
+}
+
+.lsb-phase:not(:last-child)::before {
+    background: var(--background-modifier-border);
+}
+
+/* The travelling highlight; it keeps the track moving even while every phase is idle. */
+.lsb-phase:not(:last-child)::after {
+    background-image: linear-gradient(180deg, transparent, var(--lsb-tone), transparent);
+    background-repeat: no-repeat;
+    background-size: 1px 70%;
+    opacity: 0.55;
+}
+
+.lsb-phase-dot {
+    position: relative;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid transparent;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.lsb-phase.is-pending .lsb-phase-dot {
+    border-color: var(--background-modifier-border);
+}
+
+.lsb-phase.is-active .lsb-phase-dot {
+    border-color: var(--interactive-accent);
+}
+
+.lsb-phase.is-done .lsb-phase-dot {
+    border-color: var(--color-green);
+    background: var(--color-green);
+    box-shadow: 0 0 5px var(--color-green);
+}
+
+.lsb-phase.is-idle .lsb-phase-dot {
+    border-color: var(--text-faint);
+}
+
+.lsb-phase.is-warning .lsb-phase-dot {
+    border-color: var(--color-yellow);
+}
+
+/* Hollow like the card's own error dot, so a failure never reads as a filled state. */
+.lsb-phase.is-error .lsb-phase-dot {
+    box-shadow:
+        inset 0 0 0 1.5px var(--color-red),
+        0 0 6px var(--color-red);
+}
+
+/* The active dot: a rotating arc with an expanding halo. */
+.lsb-phase.is-active .lsb-phase-dot::before,
+.lsb-phase.is-active .lsb-phase-dot::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 1.5px solid transparent;
+    border-radius: 50%;
+}
+
+.lsb-phase.is-active .lsb-phase-dot::before {
+    border-top-color: var(--interactive-accent);
+    border-right-color: var(--interactive-accent);
+}
+
+.lsb-phase.is-active .lsb-phase-dot::after {
+    border-color: var(--interactive-accent);
+    opacity: 0;
+}
+
+/* Every animation is scoped to the open card, so it runs exactly while the track is visible. */
+.livesync-bubble.is-open .lsb-phase:not(:last-child)::after {
+    animation: lsb-phase-flow 2.4s linear infinite;
+}
+
+.livesync-bubble.is-open .lsb-phase:nth-child(2)::after {
+    animation-delay: 0.48s;
+}
+
+.livesync-bubble.is-open .lsb-phase:nth-child(3)::after {
+    animation-delay: 0.96s;
+}
+
+.livesync-bubble.is-open .lsb-phase:nth-child(4)::after {
+    animation-delay: 1.44s;
+}
+
+.livesync-bubble.is-open .lsb-phase:nth-child(5)::after {
+    animation-delay: 1.92s;
+}
+
+.livesync-bubble.is-open .lsb-phase:nth-child(6)::after {
+    animation-delay: 2.4s;
+}
+
+.livesync-bubble.is-open .lsb-phase.is-active .lsb-phase-dot::before {
+    animation: lsb-phase-spin 1.2s linear infinite;
+}
+
+.livesync-bubble.is-open .lsb-phase.is-active .lsb-phase-dot::after {
+    animation: lsb-phase-pulse 1.8s ease-out infinite;
+}
+
+.livesync-bubble.is-open .lsb-phase.is-idle .lsb-phase-dot {
+    animation: lsb-phase-breathe 3.6s ease-in-out infinite;
+}
+
+.lsb-phase-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-normal);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.lsb-phase-state {
+    flex: 0 0 auto;
+    max-width: 60%;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.lsb-phase.is-pending .lsb-phase-state,
+.lsb-phase.is-idle .lsb-phase-state {
+    color: var(--text-faint);
+}
+
+.lsb-phase.is-active .lsb-phase-state {
+    color: var(--interactive-accent);
+}
+
+.lsb-phase.is-done .lsb-phase-state {
+    color: var(--color-green);
+}
+
+.lsb-phase.is-warning .lsb-phase-state {
+    color: var(--color-yellow);
+}
+
+.lsb-phase.is-error .lsb-phase-state {
+    color: var(--color-red);
+}
+
 /* Secondary surface: collapsed by default so the card stays a summary, not a console. */
 .lsb-log {
     margin-top: 10px;
@@ -1170,10 +1348,58 @@ span.ls-mark-cr::after {
     }
 }
 
+/* The highlight sweeps one row segment from above its dot to below it. */
+@keyframes lsb-phase-flow {
+    from {
+        background-position: 0 -50%;
+    }
+
+    to {
+        background-position: 0 150%;
+    }
+}
+
+@keyframes lsb-phase-spin {
+    from {
+        transform: rotate(0);
+    }
+
+    to {
+        transform: rotate(1turn);
+    }
+}
+
+@keyframes lsb-phase-pulse {
+    from {
+        opacity: 0.6;
+        transform: scale(0.9);
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(1.9);
+    }
+}
+
+@keyframes lsb-phase-breathe {
+    0%,
+    100% {
+        opacity: 0.35;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
 /* Motion is never load-bearing, so the reduced-motion setting can flatten all of it. */
 @media (prefers-reduced-motion: reduce) {
     .livesync-bubble .lsb-ring,
-    .livesync-bubble .lsb-progress-ring {
+    .livesync-bubble .lsb-progress-ring,
+    .livesync-bubble .lsb-phase-dot,
+    .livesync-bubble .lsb-phase-dot::before,
+    .livesync-bubble .lsb-phase-dot::after,
+    .livesync-bubble .lsb-phase::after {
         animation: none !important;
     }
 

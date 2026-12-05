@@ -1,14 +1,30 @@
 import { describe, expect, it } from "vitest";
 
-import { STARTUP_PHASE_LABELS, type StartupPhase, type StartupProgress } from "@/common/startupProgress";
+import {
+    STARTUP_PHASE_LABELS,
+    STARTUP_PHASES,
+    type StartupPhase,
+    type StartupProgress,
+} from "@/common/startupProgress";
 
 import {
     deriveSyncBubbleNotes,
+    deriveSyncBubblePhases,
     deriveSyncBubbleState,
     STARTUP_STAGE_TICKS,
+    type SyncBubblePhaseState,
     type SyncBubbleSnapshot,
     type SyncBubbleTone,
 } from "./syncStatusBubbleModel.ts";
+
+type PhaseStates = StartupProgress["phaseStates"];
+
+/** A full phase-state record, so fixtures only name the phases they care about. */
+function phaseStates(overrides: Partial<Record<StartupPhase, Partial<PhaseStates[StartupPhase]>>> = {}): PhaseStates {
+    const states = {} as PhaseStates;
+    for (const phase of STARTUP_PHASES) states[phase] = { done: false, completed: 0, total: 0, ...overrides[phase] };
+    return states;
+}
 
 const IDLE_STARTUP: StartupProgress = {
     percent: 0,
@@ -17,6 +33,7 @@ const IDLE_STARTUP: StartupProgress = {
     label: "",
     completed: 0,
     total: 0,
+    phaseStates: phaseStates(),
 };
 
 function snapshot(overrides: Partial<SyncBubbleSnapshot> = {}): SyncBubbleSnapshot {
@@ -201,6 +218,7 @@ describe("deriveSyncBubbleState", () => {
                     label: "Syncing customisations",
                     completed: 1575,
                     total: 4934,
+                    phaseStates: phaseStates({ customisations: { completed: 1575, total: 4934 } }),
                 },
             })
         );
@@ -234,6 +252,7 @@ describe("deriveSyncBubbleState", () => {
                         label: STARTUP_PHASE_LABELS[phase],
                         completed: 1,
                         total: 2,
+                        phaseStates: phaseStates(),
                     },
                 })
             );
@@ -266,6 +285,7 @@ describe("deriveSyncBubbleState", () => {
                     label: "Scanning vault",
                     completed: 10,
                     total: 100,
+                    phaseStates: phaseStates(),
                 },
             })
         );
@@ -361,5 +381,110 @@ describe("deriveSyncBubbleNotes", () => {
                 snapshot({ syncStatus: "CONNECTED", maxPullSeq: 10, lastSyncPullSeq: 4, queueText: "📥 3" })
             ).backlog
         ).toBe("Backlog · 📥 3");
+    });
+});
+
+describe("deriveSyncBubblePhases", () => {
+    it("lists the six phases in contract order", () => {
+        const rows = deriveSyncBubblePhases(snapshot()).map(({ key, label }) => [key, label]);
+
+        expect(rows).toEqual([
+            ["database", "Database"],
+            ["scan", "Vault scan"],
+            ["customisations", "Customisations"],
+            ["hidden-files", "Hidden files"],
+            ["finalising", "Finalising"],
+            ["replication", "Synchronisation"],
+        ]);
+    });
+
+    it("marks the reported running phase active and reports when its total is unknown", () => {
+        for (const phase of STARTUP_PHASES) {
+            const phases = deriveSyncBubblePhases(
+                snapshot({ ready: false, startup: { ...IDLE_STARTUP, active: true, phase } })
+            );
+
+            expect(phases[STARTUP_PHASES.indexOf(phase)], phase).toMatchObject({ state: "active", detail: "Running" });
+        }
+    });
+
+    it("marks a start-up phase done only when the run reports it", () => {
+        for (const phase of STARTUP_PHASES) {
+            const phases = deriveSyncBubblePhases(
+                snapshot({ ready: false, phaseStates: phaseStates({ [phase]: { done: true } }) })
+            );
+
+            expect(
+                phases.slice(0, 5).map(({ state }) => state),
+                phase
+            ).toEqual(STARTUP_PHASES.map((key) => (key === phase ? "done" : "pending")));
+        }
+    });
+
+    it("formats the counts of the active start-up phase", () => {
+        const phases = deriveSyncBubblePhases(
+            snapshot({
+                ready: false,
+                startup: { ...IDLE_STARTUP, active: true, phase: "customisations" },
+                phaseStates: phaseStates({
+                    database: { done: true },
+                    scan: { done: true, completed: 120, total: 120 },
+                    customisations: { completed: 1575, total: 4934 },
+                }),
+            })
+        );
+
+        expect(phases.slice(0, 5).map(({ state }) => state)).toEqual(["done", "done", "active", "pending", "pending"]);
+        expect(phases[2].detail).toBe("1,575 / 4,934");
+        expect(phases[0].detail).toBe("");
+        expect(phases[1].detail).toBe("");
+    });
+
+    it("resolves every start-up phase once ready", () => {
+        const phases = deriveSyncBubblePhases(snapshot());
+
+        expect(phases.slice(0, 5).map(({ state }) => state)).toEqual(["done", "done", "idle", "idle", "done"]);
+        expect(phases[0].detail).toBe("");
+        expect(phases[1].detail).toBe("");
+        expect(phases[4].detail).toBe("");
+    });
+
+    it("shows live customisation and hidden-file activity", () => {
+        const active = deriveSyncBubblePhases(snapshot({ configActive: true, hiddenFilesActive: true }));
+        expect(active[2]).toMatchObject({ state: "active", detail: "Syncing" });
+        expect(active[3]).toMatchObject({ state: "active", detail: "Syncing" });
+
+        const idle = deriveSyncBubblePhases(snapshot());
+        expect(idle[2]).toMatchObject({ state: "idle", detail: "Watching" });
+        expect(idle[3]).toMatchObject({ state: "idle", detail: "Watching" });
+    });
+
+    it("reports each replication state", () => {
+        const cases: [string, SyncBubblePhaseState, string][] = [
+            ["ERRORED", "error", "Failed"],
+            ["NOT_CONNECTED", "warning", "Offline"],
+            ["PAUSED", "idle", "Paused"],
+            ["JOURNAL_SEND", "active", "Sending"],
+            ["JOURNAL_RECEIVE", "active", "Receiving"],
+            ["STARTED", "active", "Preparing"],
+            ["CONNECTED", "active", "Synchronising"],
+            ["COMPLETED", "idle", "Watching for changes"],
+        ];
+
+        for (const [syncStatus, state, detail] of cases) {
+            expect(deriveSyncBubblePhases(snapshot({ syncStatus }))[5], syncStatus).toMatchObject({ state, detail });
+        }
+    });
+
+    it("reports replication pending until ready", () => {
+        expect(deriveSyncBubblePhases(snapshot({ ready: false }))[5]).toMatchObject({ state: "pending", detail: "" });
+    });
+
+    it("lets a catch-up beat a generic active status but not a journal transfer", () => {
+        const catchUp = deriveSyncBubblePhases(snapshot({ syncStatus: "CONNECTED", couchDBPhase: "catch-up" }))[5];
+        expect(catchUp).toMatchObject({ state: "active", detail: "Catching up" });
+
+        const journal = deriveSyncBubblePhases(snapshot({ syncStatus: "JOURNAL_SEND", couchDBPhase: "catch-up" }))[5];
+        expect(journal).toMatchObject({ state: "active", detail: "Sending" });
     });
 });

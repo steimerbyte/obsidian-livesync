@@ -1,6 +1,6 @@
 # Synchronisation status
 
-LiveSync reports synchronisation status in the status card at the top-right of the active note. The card shows the current state, a progress bar when work is under way, any warning or backlog, and a collapsible record of recent activity. The following sections explain the indicators it reports.
+LiveSync reports synchronisation status in the status card at the top-right of the active note. The card shows the current state, a progress bar when work is under way, any warning or backlog, a phase track of the start-up and synchronisation phases, and a collapsible record of recent activity. The following sections explain the indicators it reports.
 
 ## Status indicators
 
@@ -67,6 +67,32 @@ The detail line is either a sentence, such as 'Watching for changes.' or 'No con
 -   **Warning banner** — A yellow banner appears below the state line while a warning is present, and shows the warning text.
 -   **Backlog line** — When queues still hold items, a 'Backlog' line lists them with their counts, for example 'Backlog · 📥 3 📄 2'. It reports only queue counts above zero: unprocessed transferred items, database and storage work, initial and retried chunk requests, customisation items, hidden files, and conflicts. Network, sync, and directional items are not included.
 -   **Recent activity** — Below the actions, a collapsible 'Recent activity' section shows the current status text followed by the newest eight log lines, newest first, and scrolls within the card.
+
+## Phase track
+
+Below the backlog line, the card lists, in order, the six phases of a start-up run and the synchronisation which follows it, each with a dot and a short status:
+
+-   **Database** — opening the local database.
+-   **Vault scan** — scanning the Vault for files to track.
+-   **Customisations** — applying settings, snippets, and plug-ins.
+-   **Hidden files** — synchronising hidden files.
+-   **Finalising** — committing pending file events and marking the plug-in ready.
+-   **Synchronisation** — replicating with the remote.
+
+Each row is in one of six states:
+
+-   **pending** — the phase has not started.
+-   **active** — the phase is running.
+-   **done** — the start-up phase has finished.
+-   **idle** — nothing is in progress, such as while synchronisation is paused or watching for changes.
+-   **needs attention** — the phase has not failed but cannot work, for example because the remote is offline.
+-   **failed** — the phase failed.
+
+The dot shows the state, and the status text shows the live detail where there is one: an active start-up phase reads its item counts, for example '1,575 / 4,934', or 'Running' while the count is unknown. A row without a live detail falls back to its state word, so a pending or done start-up phase reads 'pending' or 'done'.
+
+Once start-up has completed, 'Database', 'Vault scan', and 'Finalising' stay done, while 'Customisations' and 'Hidden files' keep reporting live activity: an active row reads 'Syncing', and an idle row reads 'Watching'. The 'Synchronisation' row reads 'Catching up', 'Sending', 'Receiving', 'Preparing', 'Synchronising', 'Watching for changes', 'Paused', 'Offline', or 'Failed'.
+
+The track animates while the card is open: a highlight travels down the connector between the rows, the active dot carries a spinning arc and a pulsing halo, and an idle dot breathes. All of it stops when the card is closed, and it is disabled when the system asks for reduced motion.
 
 ## Customising the bubble
 

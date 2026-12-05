@@ -15,6 +15,7 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 ### Changed
 
 - The status card now shows the current state, a progress bar with tick marks for the start-up stages, a warning banner, a backlog line, and a collapsible **Recent activity** log. The six category rows are gone, and the **Log** action is now **Open log**.
+- A phase track below the state line reports each phase of the plug-in with its own status: Database, Vault scan, Customisations, Hidden files, Finalising, and Synchronisation. It animates while the card is open and stops when the card is closed or the system asks for reduced motion.
 
 ## 1.0.67
 

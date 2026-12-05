@@ -1,5 +1,6 @@
 import {
     STARTUP_PHASE_LABELS,
+    STARTUP_PHASES,
     STARTUP_PHASE_WEIGHTS,
     STARTUP_STAGES,
     type StartupPhase,
@@ -30,6 +31,10 @@ export type SyncBubbleSnapshot = {
     warningText?: string;
     /** CouchDB replication phase; 'catch-up' marks the initial pull. */
     couchDBPhase?: string;
+    /** Per-phase start-up state, copied from the progress store. */
+    phaseStates?: StartupProgress["phaseStates"];
+    /** Hidden File Sync handler is running. */
+    hiddenFilesActive?: boolean;
 };
 
 export type SyncBubbleProgress = {
@@ -52,6 +57,16 @@ export type SyncBubbleState = {
     startup?: SyncBubbleStartup;
 };
 
+export type SyncBubblePhaseState = "pending" | "active" | "done" | "idle" | "warning" | "error";
+
+/** One row of the phase track: a start-up phase, or replication once ready. */
+export type SyncBubblePhase = {
+    key: string;
+    label: string;
+    state: SyncBubblePhaseState;
+    detail: string;
+};
+
 const ACTIVE_STATUSES: Record<string, true> = {
     STARTED: true,
     CONNECTED: true,
@@ -59,6 +74,16 @@ const ACTIVE_STATUSES: Record<string, true> = {
     JOURNAL_RECEIVE: true,
 };
 const COUNT_FORMAT = new Intl.NumberFormat("en-GB");
+
+/** Row labels of the phase track; the start-up keys match {@link StartupPhase}. */
+const PHASE_LABELS: Readonly<Record<StartupPhase | "replication", string>> = {
+    database: "Database",
+    scan: "Vault scan",
+    customisations: "Customisations",
+    "hidden-files": "Hidden files",
+    finalising: "Finalising",
+    replication: "Synchronisation",
+};
 
 const STAGE_PERCENTS: readonly number[] = STARTUP_STAGES.map((stage) =>
     stage.reduce((sum, phase) => sum + STARTUP_PHASE_WEIGHTS[phase], 0)
@@ -217,4 +242,50 @@ export function deriveSyncBubbleNotes(snapshot: SyncBubbleSnapshot): { banner: s
         banner: snapshot.warningText ?? "",
         backlog: snapshot.queueText ? `Backlog · ${snapshot.queueText}` : "",
     };
+}
+
+function startupPhaseState(key: StartupPhase, snapshot: SyncBubbleSnapshot): SyncBubblePhaseState {
+    if (!snapshot.ready) {
+        if (snapshot.phaseStates?.[key]?.done) return "done";
+        return snapshot.startup.phase === key ? "active" : "pending";
+    }
+    if (key === "customisations") return snapshot.configActive ? "active" : "idle";
+    if (key === "hidden-files") return snapshot.hiddenFilesActive ? "active" : "idle";
+    return "done";
+}
+
+function startupPhaseDetail(key: StartupPhase, state: SyncBubblePhaseState, snapshot: SyncBubbleSnapshot): string {
+    if (state === "idle") return "Watching";
+    if (state !== "active") return "";
+    if (snapshot.ready) return "Syncing";
+    const progress = snapshot.phaseStates?.[key];
+    return progress && progress.total > 0
+        ? `${COUNT_FORMAT.format(progress.completed)} / ${COUNT_FORMAT.format(progress.total)}`
+        : "Running";
+}
+
+function replicationPhase(snapshot: SyncBubbleSnapshot): Pick<SyncBubblePhase, "state" | "detail"> {
+    if (!snapshot.ready) return { state: "pending", detail: "" };
+    const status = snapshot.syncStatus;
+    if (status === "ERRORED") return { state: "error", detail: "Failed" };
+    if (status === "NOT_CONNECTED") return { state: "warning", detail: "Offline" };
+    if (status === "PAUSED") return { state: "idle", detail: "Paused" };
+    if (status === "JOURNAL_SEND") return { state: "active", detail: "Sending" };
+    if (status === "JOURNAL_RECEIVE") return { state: "active", detail: "Receiving" };
+    // A journal transfer keeps precedence over the initial catch-up pull, as the headline does.
+    if (snapshot.couchDBPhase === "catch-up") return { state: "active", detail: "Catching up" };
+    if (status === "STARTED") return { state: "active", detail: "Preparing" };
+    if (ACTIVE_STATUSES[status]) return { state: "active", detail: "Synchronising" };
+    return { state: "idle", detail: "Watching for changes" };
+}
+
+/** The six ordered rows of the phase track: the five start-up phases, then replication. */
+export function deriveSyncBubblePhases(snapshot: SyncBubbleSnapshot): SyncBubblePhase[] {
+    const phases: SyncBubblePhase[] = [];
+    for (const key of STARTUP_PHASES) {
+        const state = startupPhaseState(key, snapshot);
+        phases.push({ key, label: PHASE_LABELS[key], state, detail: startupPhaseDetail(key, state, snapshot) });
+    }
+    phases.push({ key: "replication", label: PHASE_LABELS.replication, ...replicationPhase(snapshot) });
+    return phases;
 }

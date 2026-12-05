@@ -68,6 +68,8 @@ export type StartupProgress = {
     /** Items completed in the running phase, and its known total (0 while unknown). */
     completed: number;
     total: number;
+    /** Per-phase completion of the run, one entry per phase. */
+    phaseStates: Record<StartupPhase, { done: boolean; completed: number; total: number }>;
 };
 
 type PhaseState = {
@@ -95,6 +97,16 @@ function createIdleRun(): RunState {
 
 let run = createIdleRun();
 
+/** Copy the per-phase state so consumers cannot mutate the next run's state through a snapshot. */
+function copyPhaseStates(phases: Record<StartupPhase, PhaseState>): StartupProgress["phaseStates"] {
+    const copy = {} as StartupProgress["phaseStates"];
+    for (const phase of STARTUP_PHASES) {
+        const { done, completed, total } = phases[phase];
+        copy[phase] = { done, completed, total };
+    }
+    return copy;
+}
+
 function snapshot(): StartupProgress {
     const phase = run.active ? run.phase : null;
     const state = phase ? run.phases[phase] : null;
@@ -105,6 +117,7 @@ function snapshot(): StartupProgress {
         label: phase ? STARTUP_PHASE_LABELS[phase] : "",
         completed: state?.completed ?? 0,
         total: state?.total ?? 0,
+        phaseStates: copyPhaseStates(run.phases),
     };
 }
 

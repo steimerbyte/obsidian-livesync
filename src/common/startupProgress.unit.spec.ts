@@ -28,6 +28,27 @@ describe("startupProgress", () => {
         expect(startupProgress.value).toMatchObject({ percent: 0, active: true, phase: null, label: "" });
     });
 
+    it("exposes per-phase completion in the snapshot", () => {
+        reportStartupPhaseProgress("customisations", 1575, 4934);
+
+        expect(startupProgress.value.phaseStates).toEqual({
+            database: { done: true, completed: 0, total: 0 },
+            scan: { done: true, completed: 0, total: 0 },
+            customisations: { done: false, completed: 1575, total: 4934 },
+            "hidden-files": { done: false, completed: 0, total: 0 },
+            finalising: { done: false, completed: 0, total: 0 },
+        });
+
+        // A consumer must not be able to change the run state through the published copy.
+        startupProgress.value.phaseStates.customisations.done = true;
+        reportStartupPhaseProgress("customisations", 1576);
+        expect(startupProgress.value.phaseStates.customisations).toEqual({
+            done: false,
+            completed: 1576,
+            total: 4934,
+        });
+    });
+
     it("retires the database phase when the scan reports its first items", () => {
         // The vault scan only starts after the database opened.
         reportStartupPhaseProgress("scan", 0, 100);

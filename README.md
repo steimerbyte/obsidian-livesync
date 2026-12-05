@@ -120,7 +120,7 @@ Your synchronisation data will reside on a server operated by the provider. Cons
 
 ## Status Bubble
 
-A compact 36 px orb in the top-right of the active note shows the current LiveSync state — starting, ready, syncing, configuration sync, paused, offline, or error — with a continuously animated ring. Tap it to expand the card head with the synchronisation-mode badge, the state line, the progress bar with its start-up tick marks, any warning banner or backlog line, the **Sync now**, **Open log**, and **Settings** actions, and a collapsible **Recent activity** log. Manual-sync, governor, and debug notices appear in this card instead of separate notice cards or toasts. The bubble is the only status surface: there is no in-editor overlay and no status-bar item. The main indicators are:
+A compact 36 px orb in the top-right of the active note shows the current LiveSync state — starting, ready, syncing, configuration sync, paused, offline, or error — with a continuously animated ring. Tap it to expand the card head with the synchronisation-mode badge, the state line, the progress bar with its start-up tick marks, any warning banner or backlog line, a phase track which follows the five start-up phases and the synchronisation, the **Sync now**, **Open log**, and **Settings** actions, and a collapsible **Recent activity** log. Manual-sync, governor, and debug notices appear in this card instead of separate notice cards or toasts. The bubble is the only status surface: there is no in-editor overlay and no status-bar item. The main indicators are:
 
 | Indicator | Meaning |
 | --- | --- |

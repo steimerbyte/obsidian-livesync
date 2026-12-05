@@ -6,14 +6,27 @@ import type { LiveSyncCore } from "@/main.ts";
 import { ModuleLog } from "./ModuleLog.ts";
 import {
     deriveSyncBubbleNotes,
+    deriveSyncBubblePhases,
     deriveSyncBubbleState,
     STARTUP_STAGE_TICKS,
+    type SyncBubblePhase,
+    type SyncBubblePhaseState,
     type SyncBubbleSnapshot,
     type SyncBubbleState,
     type SyncBubbleTone,
 } from "./syncStatusBubbleModel.ts";
 
 const TONE_CLASSES: SyncBubbleTone[] = ["starting", "ready", "syncing", "config", "error", "paused", "offline"];
+
+/** Spoken and visible words for each phase state; the row's colour is never the only signal. */
+const PHASE_STATE_WORDS: Record<SyncBubblePhaseState, string> = {
+    pending: "pending",
+    active: "active",
+    done: "done",
+    idle: "idle",
+    warning: "needs attention",
+    error: "failed",
+};
 
 const QUEUE_PART_KEYS: Record<string, true> = {
     "file-processing": true,
@@ -61,6 +74,8 @@ export class SyncStatusBubble {
     private modeEl!: HTMLElement;
     private bannerEl!: HTMLElement;
     private backlogEl!: HTMLElement;
+    private phasesEl!: HTMLElement;
+    private phaseRows: { row: HTMLElement; stateEl: HTMLElement }[] = [];
     private syncButton!: HTMLButtonElement;
     private logButton!: HTMLButtonElement;
     private logEl!: HTMLElement;
@@ -74,6 +89,7 @@ export class SyncStatusBubble {
     private lastSignature = "";
     private lastIcon = "";
     private lastNotes = "";
+    private lastPhases = "";
     private lastMode = "";
     private lastLiveStatus = "";
     private timer?: number;
@@ -160,6 +176,9 @@ export class SyncStatusBubble {
         this.bannerEl.hidden = true;
         this.backlogEl = this.card.createDiv({ cls: "lsb-backlog" });
         this.backlogEl.hidden = true;
+
+        // The six start-up phases with their live state; built on the first refresh.
+        this.phasesEl = this.card.createDiv({ cls: "lsb-phases", attr: { role: "list" } });
 
         this.messageEl = this.card.createDiv({ cls: "lsb-message" });
         this.messageTitleEl = this.messageEl.createDiv({ cls: "lsb-message-title" });
@@ -259,6 +278,8 @@ export class SyncStatusBubble {
             statusText: labels?.status ?? "",
             warningText: log?.statusMessages?.value ?? "",
             couchDBPhase: stats?.couchDB?.phase,
+            phaseStates: startupProgress.value.phaseStates,
+            hiddenFilesActive: partValue("queue-hidden-files") > 0,
         };
     }
 
@@ -388,6 +409,8 @@ export class SyncStatusBubble {
             this.backlogEl.hidden = backlog === "";
         }
 
+        this.renderPhases(deriveSyncBubblePhases(snapshot));
+
         const mode = log?.statusBarLabels?.value?.parts?.find((part) => part.key === "sync-mode");
         const modeText = `${mode?.text ?? ""}\n${mode?.title ?? ""}`;
         if (modeText !== this.lastMode) {
@@ -404,6 +427,30 @@ export class SyncStatusBubble {
             this.liveStatusEl.textContent = text;
             this.logEl.hidden = text === "";
         }
+    }
+
+    /** The six phase rows; their state changes without the card's tone changing, so they update here. */
+    private renderPhases(phases: SyncBubblePhase[]): void {
+        const signature = phases.map((phase) => `${phase.key}:${phase.state}:${phase.detail}`).join("\n");
+        if (signature === this.lastPhases) return;
+        this.lastPhases = signature;
+
+        if (this.phaseRows.length === 0) {
+            this.phaseRows = phases.map((phase) => {
+                const row = this.phasesEl.createDiv({ cls: "lsb-phase", attr: { role: "listitem" } });
+                row.createSpan({ cls: "lsb-phase-dot", attr: { "aria-hidden": "true" } });
+                row.createSpan({ cls: "lsb-phase-label", text: phase.label });
+                return { row, stateEl: row.createSpan({ cls: "lsb-phase-state" }) };
+            });
+        }
+
+        phases.forEach((phase, index) => {
+            const { row, stateEl } = this.phaseRows[index];
+            const stateWord = PHASE_STATE_WORDS[phase.state];
+            row.className = `lsb-phase is-${phase.state}`;
+            stateEl.textContent = phase.detail || stateWord;
+            row.setAttr("aria-label", `${phase.label}: ${stateWord}${phase.detail ? `, ${phase.detail}` : ""}`);
+        });
     }
 
     private toggle(): void {
