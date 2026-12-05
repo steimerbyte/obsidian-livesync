@@ -12,6 +12,10 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+## 1.0.68
+
+5th December, 2026
+
 ### Changed
 
 - The status card now shows the current state, a progress bar with tick marks for the start-up stages, a warning banner, a backlog line, and a collapsible **Recent activity** log. The six category rows are gone, and the **Log** action is now **Open log**.
