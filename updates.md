@@ -12,6 +12,10 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+## 1.0.67
+
+5th December, 2026
+
 Merges upstream 1.0.54. It contains no functional change: the release updates dependencies to resolve the advisories reported by npm audit.
 
 ### Maintenance
