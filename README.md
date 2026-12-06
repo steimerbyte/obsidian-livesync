@@ -1,42 +1,171 @@
 # Self-hosted LiveSync Efficient
 
-This is the Efficient fork of [Self-hosted LiveSync](https://github.com/vrtmrz/obsidian-livesync), maintained by [steimerbyte](https://github.com/steimerbyte). It keeps the upstream synchronisation protocol and adds a load-aware RAM/CPU optimiser, bounded file reads, compact notification and status surfaces, and the performance work documented under [Performance and Resource Usage](#performance-and-resource-usage).
+**Self-hosted LiveSync Efficient** is the fork of [Self-hosted LiveSync](https://github.com/vrtmrz/obsidian-livesync) maintained by [steimerbyte](https://github.com/steimerbyte). It keeps the upstream synchronisation protocol, the remote database format, and the settings schema, and adds client-side work for devices with a smaller memory budget: a load-aware RAM/CPU optimiser, bounded and guarded file reads, a redesigned status card, compact notification surfaces, and the memory, CPU, and bundle improvements listed under [Performance and resource usage](#performance-and-resource-usage).
 
-- Plug-in ID: `livesync-efficient` (deliberately distinct from upstream, so Community Plugins updates cannot overwrite this fork).
-- Install with BRAT from `steimerbyte/obsidian-livesync`, or copy the release assets into `.obsidian/plugins/livesync-efficient/`.
-- Upstream documentation: [Japanese docs](./README_ja.md) - [Chinese docs](./README_cn.md).
+- **Plug-in ID:** `livesync-efficient`, deliberately distinct from upstream, so a Community Plugins update of `obsidian-livesync` cannot overwrite this fork.
+- **Install:** use BRAT with `steimerbyte/obsidian-livesync`, or copy the release assets into `.obsidian/plugins/livesync-efficient/`.
+- **Before installing or upgrading:** back up your Vault.
 
-Self-hosted LiveSync is a community-developed synchronisation plug-in available on all Obsidian-compatible platforms. It leverages robust server solutions such as CouchDB or object storage systems (e.g., MinIO, S3, R2, etc.) to ensure reliable data synchronisation.
+> [!IMPORTANT]
+> This plug-in is not compatible with the official 'Obsidian Sync' and cannot synchronise with it. Do not enable it alongside another synchronisation solution, including iCloud or Obsidian Sync. For backups, see [Differential ZIP Backup](https://github.com/vrtmrz/diffzip).
 
-Additionally, it supports peer-to-peer synchronisation using WebRTC, enabling devices to exchange notes without a central data-storage server. A signalling relay is still required for peer discovery. See [How peer-to-peer synchronisation works](./docs/p2p.md).
+## What this fork adds
 
-Find setup guides, troubleshooting, technical references, design decisions, and historical material in the [documentation index](docs/README.md).
+- **Status card.** A compact orb expands into a single card which reports the state, start-up progress with tick marks, warnings, backlog, six phases with their own status, and recent activity. Manual-sync, governor, and debug notices appear in this card instead of separate notice cards or toasts.
+- **RAM/CPU optimiser.** A resource governor admits work by priority and pauses background work when the device is under pressure. It is enabled by default and can be toggled per device.
+- **Read size guard.** Every whole-file read the plug-in performs is checked against the file size first. Files above 16 MiB on mobile or 64 MiB on desktop are refused and logged once, rather than read into memory.
+- **Bounded background work.** Hidden File Sync, Config Sync, database enumeration, conflict checks, and maintenance use smaller batches, bounded concurrency, or streams.
+- **Smaller, cheaper client.** Log history, replication results, the same-change pair cache, and revision-history rendering are bounded; production compression runs two Terser passes.
+- **Fork identity.** The distinct plug-in ID keeps upstream Community Plugins updates from replacing this fork.
 
-![obsidian_live_sync_demo](https://user-images.githubusercontent.com/45774780/137355323-f57a8b09-abf2-4501-836c-8cb7d2ff24a3.gif)
-
->[!IMPORTANT]
-> This plug-in is not compatible with the official "Obsidian Sync" and cannot synchronise with it.
+The synchronisation engine and protocol are upstream work. The fork keeps their features and does not change the remote data format.
 
 ## Features
-- Synchronise vaults efficiently with minimal traffic.
-- Handle conflicting modifications effectively.
-  - Automatically merge simple conflicts.
-- Use open-source solutions for the server.
-  - Compatible solutions are supported.
-- Support end-to-end encryption.
-- Synchronise settings, snippets, themes, and plug-ins via [Customisation Sync (Advanced)](docs/settings.md#6-customisation-sync-advanced) or [Hidden File Sync](docs/tips/hidden-file-sync.md).
-- Synchronise peer-to-peer using WebRTC.
 
-This plug-in may be particularly useful for researchers, engineers, and developers who need to keep their notes fully self-hosted for security reasons. It is also suitable for anyone seeking the peace of mind that comes with knowing their notes remain entirely private.
+Self-hosted LiveSync synchronises a Vault through a server you control, using CouchDB, S3-compatible Object Storage, or WebRTC peer-to-peer. The fork keeps the upstream feature set:
 
->[!IMPORTANT]
-> - Before installing or upgrading this plug-in, please back up your vault.
-> - Do not enable this plug-in alongside another synchronisation solution (including iCloud and Obsidian Sync).
-> - For backups, we also provide a plug-in called [Differential ZIP Backup](https://github.com/vrtmrz/diffzip).
+- Efficient Vault synchronisation with minimal traffic.
+- Conflict handling which automatically merges simple conflicts.
+- Open-source server options, with end-to-end encryption.
+- Customisation Sync for settings, snippets, themes, and plug-ins, and Hidden File Sync for `.obsidian` and other hidden paths.
+- WebRTC peer-to-peer synchronisation, with a signalling relay for peer discovery. See [How peer-to-peer synchronisation works](./docs/p2p.md).
 
-## How to Use
+Find setup guides, troubleshooting, technical references, design decisions, and release history in the [documentation index](docs/README.md). Upstream versions of this page are available in [Japanese](./README_ja.md) and [Chinese](./README_cn.md).
 
-Self-hosting lets us choose a server we trust and manage it ourselves. Please set up and maintain your own server, and keep it secure.
+## Status card
+
+The orb and its card form the only status surface. There is no in-editor overlay and no status-bar item.
+
+A compact 36 px orb in the top-right of the active note reports the current state — starting, ready, syncing, configuration sync, paused, offline, or error — using Obsidian theme colours and a state icon, with a live progress arc while replication is under way. Select it to expand the card.
+
+The two screenshots below show the card during synchronisation with **Recent activity** open, and the compact card with that section collapsed.
+
+| With **Recent activity** | Compact card |
+| :---: | :---: |
+| ![The status card during synchronisation. The state line reads Synchronising; the progress bar shows directional counts; the phase track reports Database and Vault scan as done, Customisations and Hidden files as Watching, Finalising as done, and Synchronisation as Synchronising. The Sync now, Open log, and Settings actions sit above the open Recent activity log, which lists the current status followed by recent entries.](docs/images/card-synchronising.png) | ![The compact status card with the Recent activity log collapsed, showing the same state line, directional progress bar, six-phase track, and actions.](docs/images/card-compact.png) |
+
+For a CouchDB or Object Storage remote, the card head shows the configured automatic synchronisation badge after the brand: 🔗 for **LiveSync** mode, ⏰ for periodic synchronisation, ✨ for at least one event trigger, and 🛎 for manual synchronisation only. The badge describes the settings; it does not show whether the device is connected.
+
+The state line gives the current state as a headline, followed by one line of detail. The detail is either a sentence, such as 'Watching for changes.', or the progress block, never both. While a start-up run is active, the progress block names the running stage and the overall percentage, for example 'Syncing customisations · 38%'. While synchronising, it shows directional counts, for example '↓ 420/1,000 · ↑ 50/200'. The bar tracks the smaller available directional fraction.
+
+During start-up, the bar carries tick marks at 5 %, 15 %, and 90 %, which mark the boundaries between the start-up stages. A yellow warning banner appears below the state line while a warning is present. When queues still hold items, a **Backlog** line lists their counts, for example 'Backlog · 📥 3 📄 2'. It covers unprocessed transferred items, database and storage work, initial and retried chunk requests, customisation items, hidden files, and conflicts. Network, sync, and directional items are not included.
+
+Below the backlog line, the phase track lists the five start-up phases and the synchronisation which follows, each with a dot and its own status:
+
+- **Database** — opening the local database.
+- **Vault scan** — scanning the Vault for files to track.
+- **Customisations** — applying settings, snippets, and plug-ins.
+- **Hidden files** — synchronising hidden files.
+- **Finalising** — committing pending file events and marking the plug-in ready.
+- **Synchronisation** — replicating with the remote.
+
+Each row is pending, active, done, idle, needs attention, or failed. An active start-up phase shows its item counts, such as '1,575 / 4,934', or 'Running' while the count is unknown. Once start-up has completed, **Database**, **Vault scan**, and **Finalising** stay done, **Customisations** and **Hidden files** report 'Syncing' or 'Watching', and **Synchronisation** reports 'Catching up', 'Sending', 'Receiving', 'Preparing', 'Synchronising', 'Watching for changes', 'Paused', 'Offline', or 'Failed'.
+
+The track animates only while the card is open: a highlight travels down the connector between the rows, the active dot carries a spinning arc and a pulsing halo, and an idle dot breathes. All of it stops when the card is closed and is disabled when the system asks for reduced motion.
+
+Below the actions — **Sync now**, **Open log**, and **Settings** — a collapsible **Recent activity** section shows the current status text followed by the newest eight log lines, newest first, and scrolls within the card. Manual-sync, governor, and debug notices appear in this card instead of separate notice cards or toasts. Debug-info confirmations and persistent reminders use short, structured copy with a keyboard-operable button. The phase track replaces the six category rows from earlier releases.
+
+| Indicator | Meaning |
+| --- | --- |
+| ⚓ | A new replicator has not yet established a connection. |
+| ⏹ | The replication session is closed. |
+| ✅ | The current finite replication has completed. Vault file reflection can continue separately. |
+| 🌀 | Starting synchronisation. |
+| ⏩ | Comparing CouchDB change history, including entries already held locally. |
+| 💤 | Waiting for changes, or an idle P2P peer. |
+| ⚡ | Synchronisation in progress. |
+| ⚠ | An error occurred. |
+| ↑ / ↓ | Database document revisions sent / received. |
+| 📲 / 🌐N | A finite remote operation is in progress / approximate remote requests in progress. |
+
+Allow pending file operations to finish before closing Obsidian, especially after deleting or renaming files. See the [status display guide](docs/tips/status-display.md) for detailed progress counters and [CSS customisation](docs/tips/status-display.md#customising-the-bubble).
+
+## Performance and resource usage
+
+This fork contains client-side work to reduce memory growth and CPU load, particularly on mobile devices where Obsidian has a smaller memory budget. The changes do not alter the synchronisation protocol, the remote database format, or the settings schema, and add no dependencies.
+
+At the time of the client-side performance work, a local production build (`npm run build`, `gzip -6 main.js`) recorded:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| `main.js` | 4,089,451 B | 4,023,006 B | −1.62 % |
+| `main.js` (gzip) | 1,161,862 B | 1,146,295 B | −1.34 % |
+| Unit tests | 2,041 passed | 2,069 passed | — |
+
+### RAM/CPU optimiser
+
+A small resource governor admits work by priority class instead of letting every phase start at the same time. It is enabled by default and adds no dependency. Replication and SyncGuard stay outside the governor, so a load heuristic cannot defer synchronisation or weaken a guard.
+
+| Setting | Desktop | Mobile |
+| --- | ---: | ---: |
+| Default state | enabled | enabled |
+| Concurrent tasks: user / interactive / background | 4 / 2 / 2 | 2 / 2 / 1 |
+| Concurrent tasks under pressure: user / interactive / background | 1 / 1 / 0 | 1 / 1 / 0 |
+| Background queue | 32 | 32 |
+| High-pressure threshold → release | 55 % → 45 % | 55 % → 45 % |
+
+Priority classes:
+
+- **user** — a command or UI action the user is waiting for. Always admitted.
+- **interactive** — work started by the user's current activity. Admitted unless the device is loaded.
+- **background** — sweeps, scans, and maintenance. Per-file work queues until a slot is free; periodic phases skip their tick instead. A phase that asks for the duplicate check is not queued again while it is already queued or running.
+
+The governor switches to the high-pressure limits at a pressure of 55 % and returns to the normal limits at 45 %. Pressure combines the smoothed event-loop lag and long-task duration with the heap ratio where the browser still reports it. It is sampled every 500 ms and not at all while the application is hidden. After a user or interactive task runs for two seconds or longer, background work is held back for a few seconds so that the interaction finishes first. A background limit of 0 pauses background work rather than rejecting it.
+
+Commands:
+
+- **Toggle RAM/CPU optimiser** — switches the governor on or off for this device. A disabled governor passes every call straight through.
+- **Show RAM/CPU optimiser status** — reports the state, level, pressure, in-flight and queued work, and the effective limits.
+
+The state is kept per device in `localStorage` under `livesync-resource-governor-v1`. It is not part of the settings file and is not synchronised, because the memory budget belongs to the device.
+
+### Read size guard
+
+Every whole-file read the plug-in performs is checked against the file size first. The limit is 16 MiB on mobile and 64 MiB on desktop, and a non-zero **Maximum file size** setting lowers it further; its default of 50 MB therefore lowers the desktop limit to 50 MB, while the mobile limit stays at 16 MiB. A larger file is not read: the refusal is logged once per path at notice level and the read fails. Writes, listings, and metadata reads are not affected.
+
+Reads performed by Obsidian itself — opening a note, rendering an embed, indexing the Vault — do not pass through the plug-in and cannot be intercepted, delayed, or refused. A file that crashes Obsidian natively is therefore fixed by excluding it with an ignore file or moving it out of the Vault, not by the guard.
+
+The reasoning and the deliberate exclusions are recorded in the [resource governor ADR](docs/adr/2026_11_resource_governor.md).
+
+### Memory
+
+- The display log and the log history behind **Recent activity** are capped at 200 entries each, so a long session cannot grow them without bound.
+- The replication result queue is keyed by document id in a `Map`, so re-queuing and removal are constant-time instead of scanning an array. Recovery snapshots are written at most once per second and are skipped when the queue is empty.
+- The startup integrity check skips documents that are already deleted, reuses the blob it has built instead of reading the same content twice, and yields to the event loop every 128 documents.
+- The same-change pair cache is capped at 4,096 entries with oldest-first eviction, which bounds the whole-map local storage write.
+- Local database maintenance reads and deletes chunk documents in batches of 100; the database-wide garbage collection holds a lock for its whole run, and local PouchDB compaction runs once after the user-confirmed collection.
+
+### Synchronisation and background work
+
+- Hidden File Sync and Config Sync sweeps pause while the application is suspended, and resume with the existing on-resume scan.
+- Hidden File Sync caps concurrent stat calls and batch items at 10, and merges untracked-file sets with a `Set` instead of repeated `indexOf` scans.
+- Database file enumeration reads the metadata range in pages of 1,000 rows rather than one response containing the whole Vault.
+- Config Sync reads its legacy (V1) range as a stream instead of materialising every document body.
+- Conflict checking runs at most two checks concurrently. Each check can hold several full note bodies, so this is a memory bound rather than a throughput setting.
+- Conflict state is only refreshed for the active file or a postponed conflict. Other checked files no longer trigger a metadata read and a global status event each.
+
+### CPU and rendering
+
+- Document History debounces revision slider input by 275 ms, so dragging produces one diff instead of one per input event.
+- The sticky settings header uses an opaque background instead of a backdrop blur, and the warning band no longer runs an infinite background animation.
+
+### Build
+
+- Production compression runs two Terser passes. Class and function names, property names, and top-level bindings remain unmangled because the plug-in uses `constructor.name` for add-on discovery and diagnostic labels.
+
+### Remaining upstream work
+
+The following costs live in `@vrtmrz/livesync-commonlib` and are not changed by this fork:
+
+- The chunk cache performs a linear content scan per chunk unless an independent encryption key is configured.
+- `allChunks()` materialises every chunk body at once during local garbage collection.
+- The chunk worker pool starts `floor(hardwareConcurrency / 2)` workers when the plug-in loads.
+- Content comparisons materialise both sides as whole-file `ArrayBuffer` copies.
+- The target-file filter cache is invalidated by every storage event.
+
+## How to use
+
+Self-hosting lets us choose a server we trust and manage it ourselves. Set up and maintain your own server, and keep it secure.
 
 <a id="setup-workflows"></a>
 <a id="what-you-need"></a>
@@ -104,6 +233,7 @@ Regardless of your chosen backend, connecting your devices follows four straight
 4. **Verify two-way synchronisation**: create a test note on your first device and confirm that it appears on the second. Then edit the note on the second device and confirm that the change reflects back on the first device. Configure optional features (such as customisation or hidden-file sync) only after this verification succeeds.
 
 <a id="third-party-managed-couchdb-hosting"></a>
+<a id="hosting-services-proposed-by-the-community"></a>
 
 ### Hosting services proposed by the community
 
@@ -118,113 +248,8 @@ If you would rather not set up and maintain a server yourself, the following pro
 
 Your synchronisation data will reside on a server operated by the provider. Consider whether that is acceptable for your Vault, and review the provider's current terms, pricing, and data-handling policies before using the service.
 
-## Status Bubble
+## Tips and troubleshooting
 
-A compact 36 px orb in the top-right of the active note shows the current LiveSync state — starting, ready, syncing, configuration sync, paused, offline, or error — with a continuously animated ring. Tap it to expand the card head with the synchronisation-mode badge, the state line, the progress bar with its start-up tick marks, any warning banner or backlog line, a phase track which follows the five start-up phases and the synchronisation, the **Sync now**, **Open log**, and **Settings** actions, and a collapsible **Recent activity** log. Manual-sync, governor, and debug notices appear in this card instead of separate notice cards or toasts. The bubble is the only status surface: there is no in-editor overlay and no status-bar item. The main indicators are:
-
-| Indicator | Meaning |
-| --- | --- |
-| ⚓ | A new replicator has not yet established a connection. |
-| ⏹ | The replication session is closed. |
-| ✅ | The current finite replication has completed. Vault file reflection can continue separately. |
-| 🌀 | Starting synchronisation. |
-| ⏩ | Comparing CouchDB change history, including entries already held locally. |
-| 💤 | Waiting for changes, or an idle P2P peer. |
-| ⚡ | Synchronisation in progress. |
-| ⚠ | An error occurred. |
-| ↑ / ↓ | Database document revisions sent / received. |
-| 📲 / 🌐N | A finite remote operation is in progress / approximate remote requests in progress. |
-
-<a id="customising-status-items-with-css-snippets"></a>
-
-See the [status display guide](docs/tips/status-display.md) for detailed progress counters and [CSS customisation](docs/tips/status-display.md#customising-the-bubble).
-
-Allow pending file operations to finish before closing Obsidian, especially after deleting or renaming files.
-
-## Performance and Resource Usage
-
-This fork contains client-side work to reduce memory growth and CPU load, particularly on mobile devices where Obsidian has a smaller memory budget. The changes do not alter the synchronisation protocol, the remote database format, or the settings schema, and add no dependencies.
-
-Measured on a local production build (`npm run build`, `gzip -6 main.js`):
-
-| Metric | Before | After | Change |
-| --- | ---: | ---: | ---: |
-| `main.js` | 4,089,451 B | 4,023,006 B | −1.62 % |
-| `main.js` (gzip) | 1,161,862 B | 1,146,295 B | −1.34 % |
-| Unit tests | 2,041 passed | 2,069 passed | — |
-
-### Memory
-
-- The on-editor log history is only collected while "Show longer log" is enabled, and is capped at 200 entries. Previously it grew for the whole session even when the history was not displayed.
-- The replication result queue is keyed by document id in a `Map`, so re-queuing and removal are constant-time instead of scanning an array. Recovery snapshots are written at most once per second and are skipped when the queue is empty.
-- The startup integrity check skips documents that are already deleted, reuses the blob it has built instead of reading the same content twice, and yields to the event loop every 128 documents.
-- The same-change pair cache is capped at 4,096 entries with oldest-first eviction, which bounds the whole-map local storage write.
-- Local database maintenance reads and deletes chunk documents in batches of 100; the database-wide garbage collection holds a lock for its whole run, and local PouchDB compaction runs once after the user-confirmed collection.
-
-### Synchronisation and background work
-
-- Hidden File Sync and Config Sync sweeps pause while the application is suspended, and resume with the existing on-resume scan.
-- Hidden File Sync caps concurrent stat calls and batch items at 10, and merges untracked-file sets with a `Set` instead of repeated `indexOf` scans.
-- Database file enumeration reads the metadata range in pages of 1,000 rows rather than one response containing the whole vault.
-- Config Sync reads its legacy (V1) range as a stream instead of materialising every document body.
-- Conflict checking runs at most two checks concurrently. Each check can hold several full note bodies, so this is a memory bound rather than a throughput setting.
-- Conflict state is only refreshed for the active file or a postponed conflict. Other checked files no longer trigger a metadata read and a global status event each.
-
-### CPU and rendering
-
-- Document History debounces revision slider input by 275 ms, so dragging produces one diff instead of one per input event.
-- The sticky settings header uses an opaque background instead of a backdrop blur, and the warning band no longer runs an infinite background animation.
-
-### Build
-
-- Production compression runs two Terser passes. Class and function names, property names, and top-level bindings remain unmangled because the plug-in uses `constructor.name` for add-on discovery and diagnostic labels.
-
-### RAM/CPU optimiser
-
-A small resource governor admits work by priority class instead of letting every phase start at the same time. It is enabled by default and adds no dependency.
-
-| Setting | Desktop | Mobile |
-| --- | ---: | ---: |
-| Default state | enabled | enabled |
-| Concurrent tasks: user / interactive / background | 4 / 2 / 2 | 2 / 2 / 1 |
-| Concurrent tasks under pressure: user / interactive / background | 1 / 1 / 0 | 1 / 1 / 0 |
-| Background queue | 32 | 32 |
-| High-pressure threshold → release | 55 % → 45 % | 55 % → 45 % |
-
-Priority classes:
-
-- **user** — a command or UI action the user is waiting for. Always admitted.
-- **interactive** — work started by the user's current activity. Admitted unless the device is loaded.
-- **background** — sweeps, scans and maintenance. Per-file work queues until a slot is free; periodic phases skip their tick instead. A phase that asks for the duplicate check is not queued again while it is already queued or running.
-
-The governor switches to the high-pressure limits at a pressure of 55 % and returns to the normal limits at 45 %. Pressure combines the smoothed event-loop lag, long-task duration and, where the browser still reports it, the heap ratio. It is sampled every 500 ms and not at all while the application is hidden. After a user or interactive task runs for two seconds or longer, background work is held back for a few seconds so that the interaction finishes first. A background limit of 0 pauses background work rather than rejecting it.
-
-Commands:
-
-- **Toggle RAM/CPU optimiser** — switches the governor on or off for this device. A disabled governor passes every call straight through.
-- **Show RAM/CPU optimiser status** — reports the state, level, pressure, in-flight and queued work, and the effective limits.
-
-The state is kept per device in `localStorage` under `livesync-resource-governor-v1`. It is not part of the settings file and is not synchronised, because the memory budget belongs to the device.
-
-#### Read size guard
-
-Every read the plug-in performs is checked against the file size first. The limit is 16 MiB on mobile and 64 MiB on desktop, and a non-zero **Maximum file size** setting lowers it further; its default of 50 MB therefore lowers the desktop limit to 50 MB, while the mobile limit stays at 16 MiB. A larger file is not read: the refusal is logged once per path at notice level and the read fails. Writes, listings and metadata reads are not affected.
-
-Reads performed by Obsidian itself — opening a note, rendering an embed, indexing the Vault — do not pass through the plug-in and cannot be intercepted, delayed or refused. A file that crashes Obsidian natively is therefore fixed by excluding it with an ignore file or moving it out of the Vault, not by the guard.
-
-The reasoning and the deliberate exclusions are recorded in the [resource governor ADR](docs/adr/2026_11_resource_governor.md).
-
-### Remaining upstream work
-
-The following costs live in `@vrtmrz/livesync-commonlib` and are not changed by this fork:
-
-- The chunk cache performs a linear content scan per chunk unless an independent encryption key is configured.
-- `allChunks()` materialises every chunk body at once during local garbage collection.
-- The chunk worker pool starts `floor(hardwareConcurrency / 2)` workers when the plug-in loads.
-- Content comparisons materialise both sides as whole-file `ArrayBuffer` copies.
-- The target-file filter cache is invalidated by every storage event.
-
-## Tips and Troubleshooting
 - If you want a faster and simpler initial replication when setting up subsequent devices, see the [Fast Setup Guide](docs/tips/fast-setup.md).
 - Configure [Hidden File Sync](docs/tips/hidden-file-sync.md) only after ordinary note synchronisation works.
 - If Obsidian or LiveSync cannot start normally, use [Recovery and flag files](docs/recovery.md) before changing or resetting a remote database.
@@ -232,14 +257,11 @@ The following costs live in `@vrtmrz/livesync-commonlib` and are not changed by 
 - If you are having problems getting the plug-in working, see [Tips and Troubleshooting](docs/troubleshooting.md).
 
 ## Acknowledgements
-The project has been in continual progress and harmony thanks to the following:  
-- Many [Contributors](https://github.com/vrtmrz/obsidian-livesync/graphs/contributors).  
-- Many [GitHub Sponsors](https://github.com/sponsors/vrtmrz#sponsors).  
-- JetBrains Community Programs / Support for Open-Source Projects. <img src="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.png" alt="JetBrains logo" height="24">  
 
-May those who have contributed be honoured and remembered for their kindness and generosity.
+The synchronisation engine and protocol come from the upstream Self-hosted LiveSync project. Thanks to its maintainer, vrtmrz, the many contributors and GitHub Sponsors, and JetBrains Community Programs for support of open-source projects.
 
-## Development Guide
+## Development guide
+
 Please refer to the [Development Guide](devs.md) for development setup, testing infrastructure, code conventions, and more.
 
 ## License
