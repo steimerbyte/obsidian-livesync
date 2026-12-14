@@ -57,7 +57,7 @@ async function composition(options: (root: string) => CLIPathFilterOptions = () 
     const unusedEvent = { addHandler: vi.fn() };
     const services = {
         context: { databasePath: join(fixture, "db"), events: {} },
-        API: { addLog: vi.fn() },
+        API: { addLog: vi.fn(), isMobile: () => false },
         setting: { currentSettings: () => settings, suspendAllSync: unusedEvent },
         vault: { isStorageInsensitive: () => false, getVaultName: () => "test-vault" },
         fileProcessing: { commitPendingFileEvents: unusedEvent, processFileEvent: unusedEvent },

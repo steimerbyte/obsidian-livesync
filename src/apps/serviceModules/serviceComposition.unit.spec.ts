@@ -123,7 +123,7 @@ function createServices() {
             "setting",
             "UI",
             "vault",
-        ].map((name) => [name, { name }])
+        ].map((name) => [name, name === "API" ? { name, isMobile: () => false } : { name }])
     );
     const events = { label: "host event hub" };
     const addUnloadHandler = vi.fn<(handler: () => Promise<boolean>) => void>();
