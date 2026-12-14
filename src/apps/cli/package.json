@@ -1,7 +1,7 @@
 {
     "name": "self-hosted-livesync-cli",
     "private": true,
-    "version": "1.0.68-cli",
+    "version": "1.0.69-cli",
     "main": "dist/index.cjs",
     "type": "module",
     "engines": {
