@@ -12,6 +12,55 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream 1.0.55 (PRs #1419, #1418, #1410; issues #1407, #1398, #1389) and Commonlib 0.10.0.
+
+**Before updating**, finish any initial Fetch that the previous version started.
+
+### Fixed
+
+- Setup continues correctly after Obsidian restarts ([#1407](https://github.com/vrtmrz/obsidian-livesync/issues/1407))
+    - The welcome message no longer reappears with the wizard unfinished.
+    - Joining an existing remote opens the Fetch options; initialising a remote from this Vault opens the Rebuild confirmation.
+    - A manual pause made before setup stays in place if the wizard cannot save the settings.
+    - If the list of pending file updates cannot be read, it is left intact on shutdown instead of being discarded.
+
+- Emoji survive synchronisation with the legacy V1 splitter (Commonlib PR [#256](https://github.com/vrtmrz/livesync-commonlib/pull/256), [#1389](https://github.com/vrtmrz/obsidian-livesync/issues/1389))
+    - A character split across two Chunks no longer appears as two replacement characters on other devices.
+    - Characters already lost in earlier transfers cannot be restored.
+
+- File filters can include paths with spaces (Commonlib [#246](https://github.com/vrtmrz/livesync-commonlib/issues/246))
+    - Regular expressions now retain literal spaces, so `^Private Notes/` no longer matches `PrivateNotes/`.
+    - Review any pattern that relied on spaces being removed, and check whether excluded files were uploaded.
+
+- Saving settings in the background no longer interrupts number entry: the **Minimum interval for syncing** field keeps focus after the first digit.
+
+### Improved
+
+- Synchronisation stays paused when the plug-in cannot verify the local database ([#1398](https://github.com/vrtmrz/obsidian-livesync/issues/1398))
+    - An empty database can still open in place of the original. The plug-in checks its identity before assigning a new node ID, and pauses file updates if the check fails. Close the warning to stay paused, or restart Obsidian to check again. A scheduled Fetch or Rebuild still opens its confirmation first.
+    - Fast Fetch resumes from its saved position in the same database. If the name matches but the database ID differs, synchronisation stays paused.
+    - **Delete** in **Maintenance** keeps the record of the previous database, which can trigger a mismatch warning after restart.
+
+- `redflag.md` stops the plug-in before it opens the local database. Place it at the Vault root, then restart Obsidian. The log and Report remain available, and both reset actions stay disabled while the database is closed.
+
+- Changing one or both Scram switches in **Hatch** now asks for a single restart.
+
+- Returning to setup or restoring settings no longer needs to discard the local database
+    - **Back to non-configured** in **Hatch** keeps the saved settings and the local database. **Discard** in **Maintenance** resets settings and the local database, then restarts Obsidian; Vault files and remote data stay in place.
+    - A Setup URI or QR code can be imported with **Apply settings only (advanced)**, without a Fetch, Rebuild, or restart. Use it only on a device with compatible synchronisation data.
+    - Both paths discard unsaved settings edits on confirmation.
+
+- **P2P Sync : Open P2P Status** is available before the first profile exists. Select **+** (**Create P2P remote**).
+
+### Miscellaneous
+
+- Transferred QR codes now record whether **Batch database update** is enabled as well as its minimum delay. Generate a new code on both updated devices to carry both values.
+- Updated Commonlib to 0.10.0. The fork's reflection queue keeps coalescing documents by id, and the shared processor now applies the fork's bounded mobile concurrency to the restructured apply path.
+
+### Acknowledgements
+
+- Thank you, @NginxL, for keeping emoji intact in the V1 text splitter.
+
 ## 1.0.68
 
 5th December, 2026
@@ -112,6 +161,7 @@ Merges upstream 1.0.53 (PRs #1395, #1394, #1386; issues #1378, #1380) and Common
 ### Acknowledgements
 
 - Thank you, @caioniehues, for the Fly.io deployment fix.
+- Thank you, @levity, for avoiding full Vault scans during case-insensitive CLI file lookups (#1347).
 
 ## 1.0.64
 
