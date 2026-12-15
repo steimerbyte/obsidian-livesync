@@ -12,6 +12,35 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream 1.0.56 (PRs #1421, #1427, #1425, #1420, #1423; issues #247, #248, #1408) and Commonlib 0.10.1.
+
+### Fixed
+
+- **We can now [recover missed Object Storage changes](https://github.com/vrtmrz/obsidian-livesync/blob/1.0.56/docs/troubleshooting.md#an-object-storage-change-is-missing-after-synchronisation) without clearing transfer history.**
+    - **We no longer skip unsent changes when an interrupted upload resumes.** ([Commonlib #247](https://github.com/vrtmrz/livesync-commonlib/issues/247))
+        - If an upload stopped partway through a batch, the next sync could skip the rest of that batch.
+        - The sending device now checks the unfinished batch again and sends the remaining changes.
+        - For changes missed before updating, use **Maintenance → Syncing → Rescan local changes and send** on the original device (`journal-rescan send` in the CLI). This can send changes still in its local database, including new edits.
+    - **We no longer miss changes just because a newer upload arrived first.** ([Commonlib #248](https://github.com/vrtmrz/livesync-commonlib/issues/248))
+        - The plug-in now looks back one hour on each sync and checks every page of the listing.
+        - Longer delays or differences between device clocks can still put a change outside that window. To check all retained Journals, use **Maintenance → Syncing → Rescan remote Journals and receive** on the affected device (`journal-rescan receive` in the CLI). This sends no local changes.
+
+### Improved
+
+- **We can check the [folder prefix](https://github.com/vrtmrz/obsidian-livesync/blob/1.0.56/docs/settings.md#file-prefix-on-the-bucket) before testing or saving an Object Storage connection.**
+    - A prefix such as `notes` also matches `notes-old/`. When setting up or editing a connection, we can now add the trailing slash, keep the prefix as typed, or go back and edit it.
+    - Existing connections keep their saved prefixes.
+
+### CLI
+
+- **We can now use Fast Fetch from the CLI.**
+    - `fetch-fast --force` can stream data from CouchDB to replace the local database and apply the result to the Vault. If interrupted, the next invocation starts from the beginning.
+    - Applying remote deletions to the Vault ([#1408](https://github.com/vrtmrz/obsidian-livesync/issues/1408))
+        - `fetch --force` can leave a file in the Vault after it was deleted on another device. Its behaviour is unchanged.
+        - To remove these files, use `fetch-fast --force --delete-remote-deleted`. This requires a retained, conflict-free deletion record for each file.
+        - **Please back up local edits first.** This option can delete files with newer, unsynchronised changes.
+- To replay Journals, `journal-reset <send|receive|both> --force` clears the selected local history. The reset itself transfers nothing and leaves the bucket untouched.
+
 ## 1.0.69
 
 14th December, 2026
