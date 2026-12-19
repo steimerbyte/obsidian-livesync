@@ -12,6 +12,10 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+## 1.0.71
+
+19th December, 2026
+
 Merges upstream 1.0.57 (PRs #1424, #1430, #1433, #1435, #1436, #1437, #1428; Commonlib 0.11.0).
 
 ### Fixed
