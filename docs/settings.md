@@ -437,6 +437,8 @@ Setting key: couchDB_USER
 
 The username used to authenticate with CouchDB.
 
+If a proxy handles authentication, leave both **Username** and **Password** blank and keep **Use JWT Authentication** off. The setup dialogue asks for confirmation before connecting. Choose **No** to return to the form without connecting or saving. If you continue, the plug-in sends no automatic `Authorization` header and preserves any custom headers.
+
 #### Password
 
 Setting key: couchDB_PASSWORD
@@ -995,6 +997,8 @@ Recreate chunks from files currently present in the Vault. This can repair missi
 Compare each Vault file with every current leaf revision in the local database. Each winner and conflict revision is shown separately with its exact revision identifier, local chunk availability, and relationship to the current Vault file. Unavailable shared ancestors are reported separately because they prevent conservative three-way merging but are not current leaves which can be discarded.
 
 Select **Begin inspection** to run the inspection. Each reported file and current leaf revision has a wrench menu for read-only comparison, applying an exact database revision to the Vault, recording an exact byte match, correcting an incorrect recorded file size, preserving the Vault file as a child of a selected branch, retrying chunk retrieval, or explicitly discarding a branch. Size correction is available when a readable revision exactly matches the Vault with no conflicts; it preserves the content and file timestamps and rechecks the selected revision before writing. Destructive actions require confirmation. Follow [Recover a conflicted or mismatched file](recovery.md#recover-a-conflicted-or-mismatched-file) before changing revision history.
+
+Old inline file revisions appear here even when no file exists in the Vault. Select **Convert old file format** beside the desired revision to preserve its contents and deletion state in current Metadata and Chunks. The conversion advances only the selected branch. Once requested, that revision’s button is disabled and the Notice reports the outcome. Select **Begin inspection** again to see which revisions still need conversion. The **Select an old-format file to convert** command and the Notice shown when synchronisation skips an old file offer the same action.
 
 The same inspection also reports local Metadata whose stored document ID does not agree with its recorded path. A stale entry does not suppress ordinary inspection when consistently addressed Metadata can still be resolved for that logical path; otherwise, the unresolved path is excluded from ordinary file-repair actions. When the current winner has no conflict leaves and has an unambiguous target, its wrench menu offers a separately confirmed, one-entry repair. The target is derived from the current local file-name case and path obfuscation settings, then written and verified before the obsolete ID is removed. Ambiguous, conflicted, deleted, excluded, or otherwise unsafe entries remain read-only. This action does not rename Vault files or folders. Follow [Repair a Metadata document ID mismatch](recovery.md#repair-a-metadata-document-id-mismatch) for the complete backup, repair, propagation, and verification procedure. For widespread naming differences across devices, use that guide to choose an authoritative Vault, correct its storage names while Obsidian is closed, rebuild the central remote, and reset the other devices.
 

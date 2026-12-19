@@ -12,6 +12,59 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream 1.0.57 (PRs #1424, #1430, #1433, #1435, #1436, #1437, #1428; Commonlib 0.11.0).
+
+### Fixed
+
+- Notes moved with another tool are less likely to reappear at their old paths after a restart. ([#1424](https://github.com/vrtmrz/obsidian-livesync/issues/1424))
+    - Self-hosted LiveSync now picks up moves and deletions that Obsidian reports while the plug-in is reading the note.
+    - Copies that have already reappeared stay in the Vault.
+
+- A completed or cancelled Rebuild no longer prompts us to repeat it after a restart. ([#1434](https://github.com/vrtmrz/obsidian-livesync/issues/1434))
+    - When Obsidian's trash setting was `null`, the file that scheduled the Rebuild could remain in the Vault.
+    - If a Rebuild or Fetch flag remains, the plug-in names the file and stops before announcing completion or restarting.
+
+### Improved
+
+- We can now prevent accidental mass deletions when a Vault is only partly available. ([Commonlib #78](https://github.com/vrtmrz/livesync-commonlib/issues/78), [PR #1428](https://github.com/vrtmrz/obsidian-livesync/pull/1428))
+    - If too many files are missing at start-up, the plug-in asks before recording them as deleted.
+        - The limit is ten files or 10% of tracked files rounded up, whichever is greater. At or below the limit, the scan can still record deletions without asking.
+    - If a backup is still being restored or a shared folder is unavailable, choose **Keep Self-hosted LiveSync stopped**.
+    - If we deleted, moved, or renamed the files on purpose, choose **Record the deletions this once**.
+        - The list shows up to 1,000 paths. **Confirmation covers all missing files, including those not shown.**
+
+- More robust handling of conflicting edits
+    - We can review each version in Document History and choose **Save revision copy** from the **…** menu before resolving the conflict.
+    - If a deleted revision still holds the note, **Restore retained content** brings it back. The note synchronises without an extra edit.
+    - Moving or deleting a note preserves edits received from other devices but not yet written to the Vault.
+    - Hidden File Sync refreshes an open JSON comparison when we edit the same file locally.
+
+- We can now connect to CouchDB through an authenticating proxy without saving a username or password. ([#1416](https://github.com/vrtmrz/obsidian-livesync/issues/1416))
+    - Leave both **Username** and **Password** blank and keep **Use JWT Authentication** off.
+    - Setup asks before connecting. The plug-in still sends any custom `Authorization` header.
+
+- More settings and recovery instructions are available in Simplified Chinese. ([PR #1421](https://github.com/vrtmrz/obsidian-livesync/pull/1421))
+    - These include the Object Storage prefix check and the options for recovering missed changes.
+
+### Sunset
+
+- If Self-hosted LiveSync finds a file in the original inline format, we should convert it manually.
+    - Normal synchronisation now skips these files.
+    - Choose **Convert old file format** in the notice, or run **Select an old-format file to convert** from the command palette.
+
+### CLI
+
+- `daemon` and `mirror` now stop before recording a large number of deletions at start-up. ([Commonlib #78](https://github.com/vrtmrz/livesync-commonlib/issues/78), [PR #1428](https://github.com/vrtmrz/obsidian-livesync/pull/1428))
+    - Above the same limit as in Obsidian, the command exits with code `1` and lists the first ten paths on standard error. `--verbose` lists them all.
+        - Even with `--verbose`, a retry can record deletions if the count falls to the limit or below.
+    - For intentional deletions, add `--ignore-offline-deletion-limit` for that run only.
+        - This includes files that have gone missing since we checked. Keep the option out of unattended scripts and services.
+
+### Acknowledgements
+
+- Thank you, @MinsehKim, for helping prevent accidental deletions in the plug-in and CLI. ([Commonlib #78](https://github.com/vrtmrz/livesync-commonlib/issues/78), [Commonlib PR #253](https://github.com/vrtmrz/livesync-commonlib/pull/253), [PR #1428](https://github.com/vrtmrz/obsidian-livesync/pull/1428))
+- Thank you, @zeshuochen, for updating the Simplified Chinese translation. ([PR #1421](https://github.com/vrtmrz/obsidian-livesync/pull/1421))
+
 ## 1.0.70
 
 15th December, 2026

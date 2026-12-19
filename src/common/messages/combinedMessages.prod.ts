@@ -1272,6 +1272,9 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         zh: "冲突与删除选项",
         "zh-tw": "衝突與刪除選項",
     },
+    "Conflict version": {
+        def: "Conflict version",
+    },
     Connect: {
         def: "Connect",
         es: "Conectar",
@@ -1468,6 +1471,9 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         ru: "Текущий адаптер: {adapter}",
         zh: "当前适配器：{adapter}",
         "zh-tw": "目前的轉接器：{adapter}",
+    },
+    "Current version": {
+        def: "Current version",
     },
     "Custom Headers": {
         def: "Custom Headers",
@@ -3252,6 +3258,24 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         zh: "高亮差异",
         "zh-tw": "醒目顯示差異",
     },
+    "History action failed. Reopen History to check the current revisions.": {
+        def: "History action failed. Reopen History to check the current revisions.",
+    },
+    "History branch": {
+        def: "History branch",
+    },
+    "History.CopyFailed": {
+        def: "Could not save the copy with this filename. Try another name.",
+    },
+    "History.CopyFailedWithClipboard": {
+        def: "Could not save the copy with this filename. Choose ‘Copy to clipboard’, then paste the text into a new note.",
+    },
+    "History.FilenameWithoutExtension": {
+        def: "Filename (${EXTENSION} will be added)",
+    },
+    "History.TargetIsFolder": {
+        def: "Cannot apply this revision because ${FILE} is a folder.",
+    },
     "How should files that were deleted on other devices be handled?\n\n- **${NEWER_CLEANUP}**: Delete local files if they were deleted on remote.\n  This is useful if you want to keep your vault clean and consistent across devices, but please make sure you have a backup if there is already any important data in your vault.\n- **${NEWER_SYNC_ALL}**: Recreate remote files even if they were deleted on remote.\n  This option will keep all your local files, but it may cause duplicates if there are files that exist on local but not on remote. You can clean up these duplicates manually after the synchronisation.":
         {
             def: "How should files that were deleted on other devices be handled?\n\n- **${NEWER_CLEANUP}**: Delete local files if they were deleted on remote.\n  This is useful if you want to keep your vault clean and consistent across devices, but please make sure you have a backup if there is already any important data in your vault.\n- **${NEWER_SYNC_ALL}**: Recreate remote files even if they were deleted on remote.\n  This option will keep all your local files, but it may cause duplicates if there are files that exist on local but not on remote. You can clean up these duplicates manually after the synchronisation.",
@@ -4209,6 +4233,39 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         ja: "従来のパス識別",
         zh: "旧版路径标识",
         "zh-tw": "舊版路徑識別",
+    },
+    "LegacyInline.Convert": {
+        def: "Convert old file format",
+    },
+    "LegacyInline.Converted": {
+        def: "Converted ${FILE} to the current database format.",
+    },
+    "LegacyInline.Failed": {
+        def: "Could not convert ${FILE}. Review the original revision in the Inspector.",
+    },
+    "LegacyInline.InspectAgain": {
+        def: "To check the result, select ‘${ACTION}’ again.",
+    },
+    "LegacyInline.ListFailed": {
+        def: "Could not list old-format files in the local database.",
+    },
+    "LegacyInline.Mismatch": {
+        def: "The stored ID of ${FILE} does not match its current path. Review its identity in the Inspector.",
+    },
+    "LegacyInline.None": {
+        def: "No old-format file revisions were found.",
+    },
+    "LegacyInline.Pick": {
+        def: "Select an old-format file to convert",
+    },
+    "LegacyInline.Requested": {
+        def: "Conversion requested",
+    },
+    "LegacyInline.Skipped": {
+        def: "Synchronisation skipped ${FILE} because it uses the old inline file format.",
+    },
+    "LegacyInline.Stale": {
+        def: "The selected revision of ${FILE} has already changed. Run the old file format search again.",
     },
     "Limit: {datetime} ({timestamp})": {
         def: "Limit: {datetime} ({timestamp})",
@@ -5686,6 +5743,9 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         ru: "НОВОЕ",
         zh: "新增",
         "zh-tw": "新",
+    },
+    "New history data is available. Close and reopen History to view it.": {
+        def: "New history data is available. Close and reopen History to view it.",
     },
     "New Remote": {
         def: "New Remote",
@@ -7872,6 +7932,44 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         zh: "关闭",
         "zh-tw": "關閉",
     },
+    "offlineDeletionReview.msgConfirmationScope": {
+        def: "Your confirmation applies to all ${count} missing files, including those not shown.",
+    },
+    "offlineDeletionReview.msgMore": {
+        def: "…and ${count} more",
+        ko: "…외 ${count}개",
+    },
+    "offlineDeletionReview.msgStopped": {
+        def: "${count} files are in the local database but missing from this Vault. That is more than the ${limit} deletions which Self-hosted LiveSync records without confirmation, so it has stopped before starting synchronisation. Recording them as deleted would delete them on every device.\n\n${paths}\n\nIf the Vault folder is incomplete, for example because a restore or a cloud folder has not finished, keep Self-hosted LiveSync stopped, wait until the files are back, and restart Obsidian. If you deleted, moved, or renamed these files on purpose, you can record the deletions this once. Self-hosted LiveSync then checks the Vault again. If more than ${limit} files are missing and any of them is not one of these files, it asks again and records nothing.\n\nThis choice is offered when Obsidian starts. Restart Obsidian to see it again.",
+        ko: "로컬 데이터베이스에는 있는데 이 보관함에 없는 파일이 ${count}개입니다. Self-hosted LiveSync가 확인 없이 기록하는 삭제 한도(${limit}개)보다 많아서, 동기화를 시작하기 전에 멈췄습니다. 이 파일들을 삭제로 기록하면 모든 기기에서 지워집니다.\n\n${paths}\n\n백업 복원이나 클라우드 폴더 동기화가 덜 끝나서 보관함 폴더가 온전하지 않은 것이라면, Self-hosted LiveSync를 멈춘 채로 두고 파일이 돌아온 뒤 Obsidian을 다시 시작하세요. 직접 지우거나 옮기거나 이름을 바꾼 파일이 맞다면 이번 한 번만 삭제로 기록할 수 있습니다. 기록하기 전에 보관함을 다시 확인합니다. 없는 파일이 ${limit}개보다 많고 그중 이 파일들이 아닌 것이 하나라도 있으면, 아무것도 기록하지 않고 다시 묻습니다.\n\n이 선택은 Obsidian을 시작할 때 나옵니다. 다시 보려면 Obsidian을 다시 시작하세요.",
+    },
+    "offlineDeletionReview.optionKeepStopped": {
+        def: "Keep Self-hosted LiveSync stopped",
+        ko: "Self-hosted LiveSync를 멈춘 채로 두기",
+    },
+    "offlineDeletionReview.optionRecordOnce": {
+        def: "Record the deletions this once",
+        ko: "이번만 삭제로 기록",
+    },
+    "offlineDeletionReview.titleAllPaths": {
+        def: "All ${count} paths",
+        ko: "전체 경로 ${count}개",
+    },
+    "offlineDeletionReview.titleFirstPaths": {
+        def: "First ${shown} of ${count} paths",
+    },
+    "offlineDeletionReview.titleStopped": {
+        def: "Many files are missing from this Vault",
+        ko: "이 보관함에서 없어진 파일이 많습니다",
+    },
+    "offlineScanner.msgMoreOfflineDeletions": {
+        def: "…and ${count} more",
+        ko: "…외 ${count}개",
+    },
+    "offlineScanner.msgOfflineDeletionLimitExceeded": {
+        def: "The scan stopped before reconciling any file. ${count} files are in the local database but missing from storage, and recording them as deleted would delete them on every device. A scan records up to ${limit} such deletions without confirmation.\n\n${paths}\n\nEvery path is logged at the information level. Before scanning again, check that the vault folder is complete: a restore from a backup has finished, a network or cloud folder is fully available, and no other tool is still rewriting the folder. If the files were deleted, moved, or renamed on purpose, allow the deletions for one scan.",
+        ko: "파일을 하나도 처리하지 않고 스캔을 멈췄습니다. 로컬 데이터베이스에는 있는데 스토리지에 없는 파일이 ${count}개이고, 이 파일들을 삭제로 기록하면 모든 기기에서 지워집니다. 스캔이 확인 없이 기록하는 삭제는 ${limit}개까지입니다.\n\n${paths}\n\n모든 경로는 정보 수준 로그에 있습니다. 다시 스캔하기 전에 보관함 폴더가 온전한지 확인하세요. 백업 복원이 끝났는지, 네트워크·클라우드 폴더가 모두 준비됐는지, 다른 도구가 폴더를 고쳐 쓰는 중은 아닌지 봅니다. 직접 지우거나 옮기거나 이름을 바꾼 파일이 맞다면 한 번의 스캔에 한해 삭제를 허락하세요.",
+    },
     Ok: {
         def: "Ok",
         es: "Aceptar",
@@ -9657,6 +9755,12 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         zh: "从远端恢复或重建本地数据库。",
         "zh-tw": "從遠端還原或重建本機資料庫。",
     },
+    "Restore retained content": {
+        def: "Restore retained content",
+    },
+    "Restore this content": {
+        def: "Restore this content",
+    },
     Rev: {
         def: "Rev",
         es: "Rev",
@@ -9764,6 +9868,9 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         zh: "保存并应用",
         "zh-tw": "儲存並套用",
     },
+    "Save revision copy": {
+        def: "Save revision copy",
+    },
     "Save settings to a markdown file. You will be notified when new settings arrive. You can set different files by the platform.":
         {
             def: "Save settings to a markdown file. You will be notified when new settings arrive. You can set different files by the platform.",
@@ -9783,6 +9890,9 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         ru: "Сохранить без проверки связи",
         zh: "不连接直接保存",
         "zh-tw": "不連線，直接儲存",
+    },
+    "Saved revision to ${FILE}": {
+        def: "Saved revision to ${FILE}",
     },
     "Saving will be performed forcefully after this number of seconds.": {
         def: "Saving will be performed forcefully after this number of seconds.",
@@ -11646,6 +11756,9 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         ja: "トークンのローテーション期間（分単位）。生成された各トークンはこの期間内でのみ有効です。",
         zh: "令牌的轮换时长（单位：分钟）。每个生成的令牌仅在此时长内有效。",
         "zh-tw": "權杖的輪替間隔，以分鐘為單位。每個新權杖只在這段時間內有效。",
+    },
+    "The selected revision cannot be applied. Reopen History.": {
+        def: "The selected revision cannot be applied. Reopen History.",
     },
     "The Setup-URI does not appear to be valid. Please check that you have copied it correctly.": {
         def: "The Setup-URI does not appear to be valid. Please check that you have copied it correctly.",
@@ -15044,6 +15157,9 @@ export const allMessages: Readonly<Record<string, Readonly<Record<string, string
         ru: "Имя пользователя",
         zh: "用户名",
         "zh-tw": "使用者名稱",
+    },
+    "Vault reflection did not complete for revision ${REVISION}.": {
+        def: "Vault reflection did not complete for revision ${REVISION}.",
     },
     "Verbose Log": {
         def: "Verbose Log",

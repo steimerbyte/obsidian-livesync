@@ -1,5 +1,6 @@
 import { Platform, type App } from "@/deps";
 import { LOG_LEVEL_NOTICE } from "octagonal-wheels/common/logger";
+import type { FilePath } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import {
     FileAccessBase,
     type ExtractFile,
@@ -87,6 +88,30 @@ export class FileAccessObsidian extends FileAccessBase<ObsidianFileSystemAdapter
     override async vaultCacheRead(file: NativeFile): Promise<string> {
         await this.assertReadable(file);
         return await super.vaultCacheRead(file);
+    }
+
+    /**
+     * Write a user edit through Obsidian so the watcher can save it. The inherited
+     * vaultCreate and vaultModify suppress notifications during database reflection.
+     */
+    async writeVaultEdit(path: FilePath, data: string | ArrayBuffer): Promise<void> {
+        const file = await this.getAbstractFileByPath(path);
+        const { vault } = this.adapter;
+        if (!file) {
+            await this.ensureDirectory(path);
+            if (typeof data === "string") {
+                await vault.create(path, data);
+            } else {
+                await vault.createBinary(path, data);
+            }
+            return;
+        }
+        if (!this.isFile(file) || file.path !== path) throw new Error("Expected a file at the exact Vault path");
+        if (typeof data === "string") {
+            await vault.modify(file, data);
+        } else {
+            await vault.modifyBinary(file, data);
+        }
     }
 
     /** Releases the adapter's filesystem observations when the plug-in unloads. */

@@ -5,6 +5,7 @@ import {
     type ContentReadFailure,
     ContentReadError,
 } from "@vrtmrz/livesync-commonlib/replication";
+import { isLegacyInlineNote, type LegacyInlineNote } from "@vrtmrz/livesync-commonlib/diagnostics";
 import { getPathNormalizationVersion } from "@vrtmrz/livesync-commonlib/settings";
 import {
     SYNCINFO_ID,
@@ -72,6 +73,7 @@ type ReplicateResultProcessorServices = Pick<
  * would be invalid.
  */
 interface ReplicateResultProcessorContext {
+    readonly onLegacyInlineNote?: (doc: LegacyInlineNote) => void;
     readonly onVaultReflectionFailure?: () => void;
     readonly inspectReflection?: (
         entry: LoadedEntry,
@@ -855,6 +857,10 @@ export class ReplicateResultProcessor {
      */
     protected enqueueChange(doc: PouchDB.Core.ExistingDocument<EntryDoc>) {
         if (this.waitingForDatabaseReset) return;
+        if (isLegacyInlineNote(doc)) {
+            this.context.onLegacyInlineNote?.(doc);
+            return;
+        }
         const old = this._queuedChanges.get(doc._id);
         const path = "path" in doc ? this.getPath(doc) : "<unknown>";
         const docNote = `${path} (${shortenId(doc._id)}, ${shortenRev(doc._rev)})`;
