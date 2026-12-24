@@ -1,4 +1,4 @@
-import { Platform, type App } from "@/deps";
+import { Platform, type App, type TFile } from "@/deps";
 import { LOG_LEVEL_NOTICE } from "octagonal-wheels/common/logger";
 import type { FilePath } from "@vrtmrz/livesync-commonlib/compat/common/types";
 import {
@@ -21,10 +21,21 @@ type NativeFile = ExtractFile<ObsidianFileSystemAdapter>;
 export class FileAccessObsidian extends FileAccessBase<ObsidianFileSystemAdapter> {
     /** Paths already reported, so a file retried in a loop is logged once rather than every attempt. */
     private readonly reportedOversizedPaths = new Set<string>();
+    // On iOS, DataAdapter.read strips the leading UTF-8 BOM. LiveSync preserves it as part of
+    // the file content so that rescanning an unchanged file does not create a conflict.
+    private readonly shouldReadTextAsBinary: boolean;
 
     constructor(app: App, dependencies: FileAccessBaseDependencies) {
         const adapter = new ObsidianFileSystemAdapter(app);
         super(adapter, dependencies);
+        this.shouldReadTextAsBinary = this.APIService.getPlatform() === "ios";
+    }
+
+    protected override async readTextContent(file: TFile): Promise<string | Blob> {
+        if (!this.shouldReadTextAsBinary) return super.readTextContent(file);
+
+        const bytes = await this.adapter.vault.readBinary(file);
+        return new Blob([bytes], { type: "text/plain" });
     }
 
     /**

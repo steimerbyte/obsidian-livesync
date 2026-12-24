@@ -55,6 +55,7 @@ import {
     type ReflectionRecoveryView,
     type ReflectionSnapshot,
 } from "./PendingReflectionRegistry";
+import { ReplicationResultQueueRows, type ReplicationResultQueue } from "./replicationResultQueueRows";
 
 const KV_KEY_REPLICATION_RESULT_PROCESSOR_SNAPSHOT = "replicationResultProcessorSnapshot";
 const REPROCESS_BATCH_SIZE = 100;
@@ -80,6 +81,12 @@ interface ReplicateResultProcessorContext {
         source: PendingReflectionRecord["source"]
     ) => Promise<"reflected" | "policy" | "pending">;
     readonly reconcileScannedDocument?: (entry: LoadedEntry, operation: ReflectionOperationContext) => Promise<unknown>;
+    /**
+     * A host which can commit several keys atomically supplies the row store of the current database and Vault
+     * scope. The queue is then saved as one row per item, and only changed rows are written. Without it, the whole
+     * queue is saved as one key-value entry. The accessor throws while the host's storage is unavailable.
+     */
+    readonly getReplicationResultQueue?: () => ReplicationResultQueue;
     readonly runLocalApplicationActivity: <T>(
         task: () => T | PromiseLike<T>,
         options?: { label?: string }
@@ -113,6 +120,8 @@ export class ReplicateResultProcessor {
     private snapshotRequestVersion = 0;
     /** Latest request covered by a successfully completed key-value write. */
     private savedSnapshotVersion = 0;
+    /** Tracks which queue rows are stored when the host supplies a row store. */
+    private readonly queueRows = new ReplicationResultQueueRows();
     /** Serialises retry admission and allowance persistence, rather than file application. */
     private readonly recoveryAdmissionLock = Symbol("reflection-recovery-admission");
 
@@ -511,7 +520,13 @@ export class ReplicateResultProcessor {
         );
         this.recoveryState.notifyChanged();
         try {
-            await this._takeSnapshot();
+            const queue = this.context.getReplicationResultQueue?.();
+            if (queue && this.waitingForDatabaseReset) {
+                // The old database's queue was kept until its replacement succeeded, and is never replayed.
+                await this.discardStoredQueue(queue);
+            } else {
+                await this._takeSnapshot();
+            }
         } catch (error) {
             reset.rollback();
             this._queuedChanges = new Map([...previousQueue, ...this._queuedChanges]);
@@ -624,13 +639,28 @@ export class ReplicateResultProcessor {
                 if (this.savedSnapshotVersion >= requested) {
                     return;
                 }
-                const version = this.snapshotRequestVersion;
-                const snapshot: ReplicateResultProcessorState = {
-                    queued: Array.from(this._queuedChanges.values()),
-                    processing: Array.from(this._processingChanges),
-                    ...this.recoveryState.snapshot(),
+                const queue = this.context.getReplicationResultQueue?.();
+                if (queue && this.waitingForDatabaseReset) {
+                    // The stored queue belongs to the database being replaced. It stays untouched until the
+                    // replacement succeeds, and nothing is queued or retained in the meantime.
+                    return;
+                }
+                let version = this.snapshotRequestVersion;
+                const currentState = (): ReplicateResultProcessorState => {
+                    version = this.snapshotRequestVersion;
+                    return {
+                        queued: Array.from(this._queuedChanges.values()),
+                        processing: Array.from(this._processingChanges),
+                        ...this.recoveryState.snapshot(),
+                    };
                 };
-                await this.services.keyValueDB.kvDB.set(KV_KEY_REPLICATION_RESULT_PROCESSOR_SNAPSHOT, snapshot);
+                let snapshot: ReplicateResultProcessorState;
+                if (queue) {
+                    snapshot = await this.queueRows.save(queue, currentState);
+                } else {
+                    snapshot = currentState();
+                    await this.services.keyValueDB.kvDB.set(KV_KEY_REPLICATION_RESULT_PROCESSOR_SNAPSHOT, snapshot);
+                }
                 this.savedSnapshotVersion = version;
                 this.log(
                     `Snapshot taken. Queued: ${snapshot.queued.length}, Processing: ${snapshot.processing.length}`,
@@ -638,6 +668,13 @@ export class ReplicateResultProcessor {
                 );
                 this.reportStatus();
             });
+        this.snapshotWrites = write;
+        return write;
+    }
+
+    /** Delete the stored queue rows in turn with the other durable writes. */
+    private discardStoredQueue(queue: ReplicationResultQueue): Promise<void> {
+        const write = this.snapshotWrites.catch((): void => {}).then(() => this.queueRows.discard(queue));
         this.snapshotWrites = write;
         return write;
     }
@@ -670,9 +707,12 @@ export class ReplicateResultProcessor {
      */
     public async restoreFromSnapshot() {
         if (this.waitingForDatabaseReset) return;
-        const snapshot = await this.services.keyValueDB.kvDB.get<ReplicateResultProcessorState>(
-            KV_KEY_REPLICATION_RESULT_PROCESSOR_SNAPSHOT
-        );
+        const queue = this.context.getReplicationResultQueue?.();
+        const snapshot = queue
+            ? await this.restoreQueueRows(queue)
+            : await this.services.keyValueDB.kvDB.get<ReplicateResultProcessorState>(
+                  KV_KEY_REPLICATION_RESULT_PROCESSOR_SNAPSHOT
+              );
         if (snapshot) {
             const keepQueued = this.recoveryState.restore(snapshot);
             // Consumed recovery attempts remain review work; ordinary queued work can resume.
@@ -688,7 +728,34 @@ export class ReplicateResultProcessor {
                 LOG_LEVEL_INFO
             );
             // await this._takeSnapshot();
+            if (queue) {
+                // Replay can drop, merge, or reorder stored rows without leaving anything runnable. This save
+                // waits for the restoration it is requested from, so it must not be awaited here. It skips the
+                // empty-queue guard because the drained queue is exactly what has to be persisted.
+                fireAndForget(async () => {
+                    try {
+                        await this._takeSnapshot();
+                    } catch (error) {
+                        this.logError(error);
+                    }
+                });
+            }
         }
+    }
+
+    /** Read the stored rows; an empty store restores nothing. */
+    private async restoreQueueRows(queue: ReplicationResultQueue): Promise<ReplicateResultProcessorState | undefined> {
+        const { invalid, ...state } = await this.queueRows.restore(queue);
+        if (invalid > 0) {
+            this.log(`Discarded ${invalid} stored replication result(s) without a document identity`, LOG_LEVEL_INFO);
+        }
+        const rows =
+            state.queued.length +
+            state.processing.length +
+            state.pendingReflections.length +
+            invalid +
+            state.recoveryAttempts.length;
+        return rows > 0 ? state : undefined;
     }
 
     private _restoreFromSnapshot: Promise<void> | undefined = undefined;
@@ -886,6 +953,11 @@ export class ReplicateResultProcessor {
             this._queuedChanges.delete(doc._id);
         }
         // Enqueue the change
+        if (this.queueRows.isAdmitted(doc) && this._processingChanges.has(doc)) {
+            // The same object is still being processed; this occurrence needs an identity of its own.
+            doc = { ...doc };
+        }
+        this.queueRows.admit(doc);
         this._queuedChanges.set(doc._id, doc);
         this.reportStatus();
         this.updateProcessingActivity();

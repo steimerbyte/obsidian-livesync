@@ -12,6 +12,35 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream 1.0.58 (PRs #1381, #1440, #1441, #1442, #1443, #1444; issues #1056, #1401, #1439; Commonlib 0.12.0, Trystero 0.27.0, ValueStore 0.2.1).
+
+### Fixed
+
+- A manual sync no longer interrupts continuous CouchDB synchronisation as it starts. ([#1401](https://github.com/vrtmrz/obsidian-livesync/issues/1401))
+    - If we request a sync between the initial pull and the start of live replication, LiveSync skips the manual request and keeps continuous sync running.
+
+- Reopening a P2P room now waits for the previous session to close.
+    - The previous session can no longer remove the new session’s subscriptions after we reconnect.
+
+- On iOS, LiveSync now preserves the UTF-8 byte order mark (BOM) when importing and rescanning text files. ([#1056](https://github.com/vrtmrz/obsidian-livesync/issues/1056))
+
+- Object Storage sync now preserves a literal `\f` at the start of a Chunk, for example in the LaTeX command `\frac`. ([#1439](https://github.com/vrtmrz/obsidian-livesync/issues/1439))
+    - Updating does not repair Chunks already stored incorrectly on a device. If a note was affected, please pause synchronisation, back up all copies, and follow the [Fetch recovery steps](docs/troubleshooting.md#object-storage-drops-characters-from-a-note).
+    - Some older records remain ambiguous when LiveSync cannot verify the Chunk ID.
+
+### CLI
+
+- The CLI reduces disk writes during synchronisation by saving only changed key-value pairs and queue entries. ([PR #1381](https://github.com/vrtmrz/obsidian-livesync/pull/1381))
+    - When we first open each Vault with the updated CLI, it imports any existing `keyvalue-db.json` into `keyvalue-db.sqlite` and renames the original file to `keyvalue-db.json.imported`.
+
+### Acknowledgements
+
+- Thank you, @ndbroadbent, for helping reduce disk writes in the CLI. ([PR #1381](https://github.com/vrtmrz/obsidian-livesync/pull/1381))
+
+### A note on P2P compatibility
+
+Trystero 0.27.0 uses a transport which is incompatible with Trystero 0.26.x and earlier. Before we resume P2P synchronisation, please update Self-hosted LiveSync to the same version on all devices, including any CLI and WebPeer clients we use.
+
 ## 1.0.71
 
 19th December, 2026
