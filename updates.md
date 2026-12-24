@@ -12,6 +12,10 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+## 1.0.72
+
+24th December, 2026
+
 Merges upstream 1.0.58 (PRs #1381, #1440, #1441, #1442, #1443, #1444; issues #1056, #1401, #1439; Commonlib 0.12.0, Trystero 0.27.0, ValueStore 0.2.1).
 
 ### Fixed
