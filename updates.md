@@ -12,6 +12,10 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+## 1.0.73
+
+25th December, 2026
+
 Merges upstream main (PR #1446).
 
 ### Miscellaneous

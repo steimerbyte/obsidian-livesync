@@ -1,7 +1,7 @@
 {
     "name": "webpeer",
     "private": true,
-    "version": "1.0.72-webpeer",
+    "version": "1.0.73-webpeer",
     "type": "module",
     "scripts": {
         "dev": "vite",
