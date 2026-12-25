@@ -12,6 +12,12 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream main (PR #1446).
+
+### Miscellaneous
+
+- The CLI end-to-end Journal chunk recovery test now checks that a second Fetch restores the literal `\f` marker file byte-for-byte, including without a final newline, and that a fresh CLI process reads the exact content. Synchronisation behaviour is unchanged from 1.0.72.
+
 ## 1.0.72
 
 24th December, 2026
