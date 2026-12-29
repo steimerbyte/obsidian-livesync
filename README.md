@@ -91,13 +91,18 @@ Below the actions — **Sync now**, **Open log**, and **Settings** — a collaps
 
 | Indicator | Meaning |
 | --- | --- |
-| ⚓ | A new replicator has not yet established a connection. |
+| 🛏️ | Outgoing changes have not been verified against the destination yet. |
+| 📤 | Outgoing changes are waiting to be sent, or local file work is pending. |
+| ☕ | Outgoing changes are confirmed as sent. |
+| 💭 | The outgoing check cannot establish whether all changes were sent. |
+| 🪢 N | Number of files with unresolved conflicts. |
+| ⚓ | No transfer is in progress: before the first connection and between completed replication runs. |
 | ⏹ | The replication session is closed. |
-| ✅ | The current finite replication has completed. Vault file reflection can continue separately. |
-| 🌀 | Starting synchronisation. |
+| ⛵ | Starting synchronisation. |
 | ⏩ | Comparing CouchDB change history, including entries already held locally. |
 | 💤 | Waiting for changes, or an idle P2P peer. |
 | ⚡ | Synchronisation in progress. |
+| 📦↑ / 📦↓ | Object Storage journal packages being sent / received. |
 | ⚠ | An error occurred. |
 | ↑ / ↓ | Database document revisions sent / received. |
 | 📲 / 🌐N | A finite remote operation is in progress / approximate remote requests in progress. |

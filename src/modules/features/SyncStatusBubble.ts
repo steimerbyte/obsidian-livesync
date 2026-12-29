@@ -40,6 +40,7 @@ const QUEUE_PART_KEYS: Record<string, true> = {
     "queue-plugin-scan": true,
     "queue-hidden-files": true,
     "queue-conflicts": true,
+    conflicts: true,
 };
 
 const LOG_LINE_LIMIT = 8;

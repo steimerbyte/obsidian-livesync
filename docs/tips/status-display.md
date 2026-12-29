@@ -8,14 +8,20 @@ LiveSync reports synchronisation status in the status card at the top-right of t
     -   📲 A finite remote operation is in progress
     -   🌐N Approximate remote requests currently in progress
 -   Status
-    -   ⚓ A new replicator has not yet established a connection
+    -   ⚓ No transfer is in progress: before the first connection and between completed replication runs
     -   ⏹ The replication session is closed
-    -   ✅ The current finite replication has completed. Vault file reflection can continue separately.
-    -   🌀 Starting synchronisation
+    -   ⛵ Starting synchronisation
     -   ⏩ Comparing CouchDB change history, including entries already held locally
     -   💤 Waiting for changes, or an idle P2P peer
     -   ⚡ Synchronisation in progress
+    -   📦↑ / 📦↓ Object Storage journal packages being sent / received
     -   ⚠ An error occurred
+    -   🪢N Number of files with unresolved conflicts
+-   Outgoing changes (after the mode badge)
+    -   🛏️ Changes have not been verified against the destination yet
+    -   📤 Changes are waiting to be sent, or local file work is pending
+    -   ☕ Changes are confirmed as sent
+    -   💭 The check cannot establish whether all changes were sent
 -   Statistical Indicators
      -   ↑ Database document revisions sent
      -   ↓ Database document revisions received

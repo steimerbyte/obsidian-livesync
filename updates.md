@@ -12,6 +12,19 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream 1.0.59 (PRs #1449, #1453, #1454; issue #1447; Commonlib 0.13.0).
+
+### Fixed
+
+- Automatic synchronisation settings now apply even when CouchDB is unreachable when Obsidian is opened. ([#1447](https://github.com/vrtmrz/obsidian-livesync/issues/1447))
+    - With end-to-end encryption enabled, a failed remote Chunk safety check no longer blocks Periodic Sync or LiveSync mode. If only the local check succeeds and finds insecure Chunks, the notice reports the remote count as unknown.
+
+### Improved
+
+- The status card now tracks whether this device has changes still to send and how many files have unresolved conflicts, using the outgoing and conflict status introduced in Commonlib 0.13.0.
+    - The outgoing indicator follows the configuration, and local file work is shown as pending without clearing an uncertain upload. Unresolved conflicts appear in the status details and recent activity.
+    - Related items wrap together in narrow editors for the upstream status display; this fork uses the status card, so the `livesync-stat-item` CSS selector change does not apply.
+
 ## 1.0.74
 
 28th December, 2026
