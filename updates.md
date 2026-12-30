@@ -12,6 +12,12 @@ Earlier releases remain available in the 1.0 release history, the 1.0 preview hi
 
 ## Unreleased
 
+Merges upstream main (PR #1458).
+
+### Miscellaneous
+
+- The English Fly.io setup guide and the README pricing table now describe Fly.io's Free plan for personal organisations created on or after 1 December 2026, including its USD 5 monthly allowance, plan limits and billing transitions. Synchronisation behaviour is unchanged from 1.0.75.
+
 ## 1.0.75
 
 29th December, 2026
